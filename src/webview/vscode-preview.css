@@ -1,0 +1,360 @@
+/* VS Code default markdown-preview styling.
+ *
+ * Ported from VS Code's built-in markdown preview so the rendered document
+ * matches VS Code exactly. Everything here is scoped to `#preview` so it only
+ * affects the rendered markdown — never the toolbar, gutter, or comment cards.
+ * Layout (the 70/30 canvas + gutter) and comment overlays live in styles.css,
+ * which loads AFTER this file and therefore wins on any equal-specificity tie.
+ *
+ * Theme is switched via `.vscode-light` / `.vscode-dark` / `.vscode-high-contrast`
+ * on <body> (injected by the host); font sizing via the `--markdown-*` custom
+ * properties (also injected by the host from `markdown.preview.*` settings).
+ */
+
+/* ── Base typography ─────────────────────────────────────────────────────────
+   NOTE: the upstream rule also sets `padding: 0 26px` on html/body — omitted
+   here because #preview's padding is owned by the layout in styles.css. */
+#preview {
+  font-family: var(--markdown-font-family, -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", system-ui, "Ubuntu", "Droid Sans", sans-serif);
+  font-size: var(--markdown-font-size, 14px);
+  line-height: var(--markdown-line-height, 22px);
+  word-wrap: break-word;
+}
+
+#preview h1,
+#preview h2,
+#preview h3,
+#preview h4,
+#preview h5,
+#preview h6,
+#preview p,
+#preview ol,
+#preview ul,
+#preview pre {
+  margin-top: 0;
+}
+
+#preview h1,
+#preview h2,
+#preview h3,
+#preview h4,
+#preview h5,
+#preview h6 {
+  font-weight: 600;
+  margin-top: 24px;
+  margin-bottom: 16px;
+  line-height: 1.25;
+}
+
+#preview sub,
+#preview sup {
+  line-height: 0;
+}
+
+#preview ul ul:first-child,
+#preview ul ol:first-child,
+#preview ol ul:first-child,
+#preview ol ol:first-child {
+  margin-bottom: 0;
+}
+
+#preview img,
+#preview video {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+#preview a {
+  text-decoration: none;
+}
+
+#preview a:hover {
+  text-decoration: underline;
+}
+
+#preview a:focus,
+#preview input:focus,
+#preview select:focus,
+#preview textarea:focus {
+  outline: 1px solid -webkit-focus-ring-color;
+  outline-offset: -1px;
+}
+
+#preview p {
+  margin-bottom: 16px;
+}
+
+#preview li p {
+  margin-bottom: 0.7em;
+}
+
+#preview ul,
+#preview ol {
+  margin-bottom: 0.7em;
+}
+
+#preview hr {
+  border: 0;
+  height: 1px;
+  border-bottom: 1px solid;
+}
+
+#preview h1 {
+  font-size: 2em;
+  margin-top: 0;
+  padding-bottom: 0.3em;
+  border-bottom-width: 1px;
+  border-bottom-style: solid;
+}
+
+#preview h2 {
+  font-size: 1.5em;
+  padding-bottom: 0.3em;
+  border-bottom-width: 1px;
+  border-bottom-style: solid;
+}
+
+#preview h3 { font-size: 1.25em; }
+#preview h4 { font-size: 1em; }
+#preview h5 { font-size: 0.875em; }
+#preview h6 { font-size: 0.85em; }
+
+#preview table {
+  border-collapse: collapse;
+  margin-bottom: 0.7em;
+}
+
+#preview th {
+  text-align: left;
+  border-bottom: 1px solid;
+}
+
+#preview th,
+#preview td {
+  padding: 5px 10px;
+}
+
+#preview table > tbody > tr + tr > td {
+  border-top: 1px solid;
+}
+
+#preview blockquote {
+  margin: 0;
+  padding: 0px 16px 0 10px;
+  border-left-width: 5px;
+  border-left-style: solid;
+  border-radius: 2px;
+}
+
+#preview code {
+  font-family: var(--vscode-editor-font-family, "SF Mono", Monaco, Menlo, Consolas, "Ubuntu Mono", "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace);
+  font-size: 1em;
+  line-height: 1.357em;
+}
+
+body.wordWrap #preview pre {
+  white-space: pre-wrap;
+}
+
+#preview pre:not(.hljs),
+#preview pre.hljs code > div {
+  padding: 16px;
+  border-radius: 3px;
+  overflow: auto;
+}
+
+#preview pre code {
+  display: inline-block;
+  color: var(--vscode-editor-foreground);
+  tab-size: 4;
+  background: none;
+}
+
+#preview pre {
+  background-color: var(--vscode-textCodeBlock-background);
+  border: 1px solid var(--vscode-widget-border);
+}
+
+/* ── Theme: border and separator colors ─────────────────────────────────────── */
+.vscode-high-contrast #preview h1 {
+  border-color: rgb(0, 0, 0);
+}
+
+.vscode-light #preview th {
+  border-color: rgba(0, 0, 0, 0.69);
+}
+
+.vscode-dark #preview th {
+  border-color: rgba(255, 255, 255, 0.69);
+}
+
+.vscode-light #preview h1,
+.vscode-light #preview h2,
+.vscode-light #preview hr,
+.vscode-light #preview td {
+  border-color: rgba(0, 0, 0, 0.18);
+}
+
+.vscode-dark #preview h1,
+.vscode-dark #preview h2,
+.vscode-dark #preview hr,
+.vscode-dark #preview td {
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+/* ── Frontmatter block ───────────────────────────────────────────────────────── */
+#preview table.frontmatter {
+  margin-bottom: 16px;
+  border-collapse: collapse;
+}
+
+#preview table.frontmatter th,
+#preview table.frontmatter td {
+  padding: 6px 13px;
+  border: 1px solid var(--vscode-widget-border, rgba(127, 127, 127, 0.35));
+  text-align: left;
+  vertical-align: top;
+}
+
+#preview table.frontmatter th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+#preview table.frontmatter td > ul {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+#preview pre.frontmatter {
+  margin-bottom: 16px;
+}
+
+#preview .frontmatter-error {
+  margin-bottom: 16px;
+  padding: 8px 13px;
+  border-left: 4px solid var(--vscode-editorError-foreground, #f48771);
+  background: var(--vscode-inputValidation-errorBackground, rgba(244, 135, 113, 0.1));
+  color: var(--vscode-editorError-foreground, #f48771);
+}
+
+#preview .frontmatter-error pre {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  color: inherit;
+  background: transparent;
+  padding: 0;
+}
+
+/* ── Syntax highlighting — dark theme (VS2015), the default ──────────────────── */
+#preview .hljs-keyword,
+#preview .hljs-literal,
+#preview .hljs-symbol,
+#preview .hljs-name              { color: #569CD6; }
+
+#preview .hljs-link              { color: #569CD6; text-decoration: underline; }
+
+#preview .hljs-built_in,
+#preview .hljs-type              { color: #4EC9B0; }
+
+#preview .hljs-number,
+#preview .hljs-class             { color: #B8D7A3; }
+
+#preview .hljs-string,
+#preview .hljs-meta-string       { color: #D69D85; }
+
+#preview .hljs-regexp,
+#preview .hljs-template-tag      { color: #9A5334; }
+
+#preview .hljs-subst,
+#preview .hljs-function,
+#preview .hljs-title,
+#preview .hljs-params,
+#preview .hljs-formula           { color: #DCDCDC; }
+
+#preview .hljs-comment,
+#preview .hljs-quote             { color: #57A64A; font-style: italic; }
+
+#preview .hljs-doctag            { color: #608B4E; }
+
+#preview .hljs-meta,
+#preview .hljs-meta-keyword,
+#preview .hljs-tag               { color: #9B9B9B; }
+
+#preview .hljs-variable,
+#preview .hljs-template-variable { color: #BD63C5; }
+
+#preview .hljs-attr,
+#preview .hljs-attribute,
+#preview .hljs-builtin-name      { color: #9CDCFE; }
+
+#preview .hljs-section           { color: gold; }
+#preview .hljs-emphasis          { font-style: italic; }
+#preview .hljs-strong            { font-weight: bold; }
+
+#preview .hljs-bullet,
+#preview .hljs-selector-tag,
+#preview .hljs-selector-id,
+#preview .hljs-selector-class,
+#preview .hljs-selector-attr,
+#preview .hljs-selector-pseudo   { color: #D7BA7D; }
+
+#preview .hljs-addition {
+  background-color: var(--vscode-diffEditor-insertedTextBackground, rgba(155, 185, 85, 0.2));
+  color: rgb(155, 185, 85);
+  display: inline-block;
+  width: 100%;
+}
+
+#preview .hljs-deletion {
+  background: var(--vscode-diffEditor-removedTextBackground, rgba(255, 0, 0, 0.2));
+  color: rgb(255, 0, 0);
+  display: inline-block;
+  width: 100%;
+}
+
+/* ── Syntax highlighting — light theme (VS) overrides ────────────────────────── */
+.vscode-light #preview .hljs-function,
+.vscode-light #preview .hljs-params,
+.vscode-light #preview .hljs-number,
+.vscode-light #preview .hljs-class             { color: inherit; }
+
+.vscode-light #preview .hljs-comment,
+.vscode-light #preview .hljs-quote,
+.vscode-light #preview .hljs-number,
+.vscode-light #preview .hljs-class,
+.vscode-light #preview .hljs-variable          { color: #008000; }
+
+.vscode-light #preview .hljs-keyword,
+.vscode-light #preview .hljs-selector-tag,
+.vscode-light #preview .hljs-name,
+.vscode-light #preview .hljs-tag               { color: #00f; }
+
+.vscode-light #preview .hljs-built_in,
+.vscode-light #preview .hljs-builtin-name      { color: #007acc; }
+
+.vscode-light #preview .hljs-string,
+.vscode-light #preview .hljs-section,
+.vscode-light #preview .hljs-attribute,
+.vscode-light #preview .hljs-literal,
+.vscode-light #preview .hljs-template-tag,
+.vscode-light #preview .hljs-template-variable,
+.vscode-light #preview .hljs-type              { color: #a31515; }
+
+.vscode-light #preview .hljs-subst,
+.vscode-light #preview .hljs-selector-attr,
+.vscode-light #preview .hljs-selector-pseudo,
+.vscode-light #preview .hljs-meta,
+.vscode-light #preview .hljs-meta-keyword      { color: #2b91af; }
+
+.vscode-light #preview .hljs-title,
+.vscode-light #preview .hljs-doctag            { color: #808080; }
+
+.vscode-light #preview .hljs-attr              { color: #f00; }
+
+.vscode-light #preview .hljs-symbol,
+.vscode-light #preview .hljs-bullet,
+.vscode-light #preview .hljs-link              { color: #00b0e8; }
+
+.vscode-light #preview .hljs-emphasis          { font-style: italic; }
+.vscode-light #preview .hljs-strong            { font-weight: bold; }

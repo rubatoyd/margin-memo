@@ -3,6 +3,7 @@ import { copyAndSave, copyFileComments, deleteAllComments, deleteFileComments, d
 import { MarkdownFileTree } from './fileTree.js';
 import { RevisionTreeProvider } from './revisionsTree.js';
 import { CommentPreviewPanel } from './previewPanel.js';
+import { ensureGitignore } from './gitignore.js';
 
 export function activate(context: vscode.ExtensionContext): void {
   const workspaceFolders = vscode.workspace.workspaceFolders;
@@ -11,6 +12,10 @@ export function activate(context: vscode.ExtensionContext): void {
   }
 
   const workspaceRoot = workspaceFolders[0].uri.fsPath;
+
+  // Keep the workspace .gitignore in sync so sidecar comment files and saved
+  // revisions never get committed to the user's repo.
+  void ensureGitignore(workspaceRoot);
 
   // Hide CommentRevisions/ and sidecar JSON files from Explorer via workspace files.exclude
   const filesConfig = vscode.workspace.getConfiguration('files');

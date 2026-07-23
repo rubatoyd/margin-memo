@@ -28,3 +28,6 @@ CommentRevisions/
 specs/
 CLAUDE.md
 BACKLOG.md
+
+# Comment extension — local data (auto-added)
+**/.*.comments.json

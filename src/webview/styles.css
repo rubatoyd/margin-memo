@@ -8,12 +8,15 @@
 }
 
 /* ── Two-column layout ───────────────────────────────────────────────────────── */
-/* Typography for the rendered markdown is owned by github-markdown.css via the
-   `.markdown-body` class on #preview. Rules here only handle layout, the
-   gutter, and comment-specific overlays. */
+/* Typography for the rendered markdown is owned by vscode-preview.css (VS Code's
+   built-in markdown-preview styles, scoped to #preview). Rules here only handle
+   layout, the gutter, and comment-specific overlays, and load AFTER
+   vscode-preview.css so they win on any equal-specificity conflict. */
 body {
   height: 100vh;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans',
     Helvetica, Arial, sans-serif;
   font-size: 14px;
@@ -29,7 +32,8 @@ body {
 #canvas {
   display: flex;
   align-items: flex-start;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   position: relative;
   background: linear-gradient(
@@ -39,8 +43,8 @@ body {
   );
 }
 
-/* Override github-markdown-css defaults (max-width, centering padding) that
-   would break the flex layout. Specificity beats `.markdown-body`. */
+/* Left column: the rendered markdown. The id+class selector (specificity 1,1,0)
+   beats vscode-preview.css's `#preview` typography rules for these layout props. */
 #preview.markdown-body {
   flex: 0 0 70%;
   width: 70%;
@@ -64,7 +68,7 @@ span.comment-draft-anchor {
   border-radius: 2px;
 }
 
-/* Beat `.markdown-body mark` from github-markdown-css. */
+/* Comment-anchor highlight (yellow). */
 #preview.markdown-body mark.comment-anchor {
   background: rgba(255, 220, 0, 0.35);
   color: inherit;
@@ -135,4 +139,62 @@ span.comment-draft-anchor {
   color: rgba(255, 255, 255, 0.4);
   font-style: italic;
   margin-bottom: 4px;
+}
+
+/* ── Editor toolbar (always visible — preview is always editable) ───────────── */
+#editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+  background: var(--vscode-editorGroupHeader-tabsBackground, var(--vscode-editor-background, #1e1e1e));
+  border-bottom: 1px solid var(--vscode-panel-border, #444);
+  flex-shrink: 0;
+}
+
+.toolbar-btn {
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--vscode-editor-foreground, #ccc);
+  cursor: pointer;
+  font-size: 12px;
+  font-family: inherit;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.toolbar-btn:hover {
+  background: var(--vscode-toolbar-hoverBackground, rgba(255, 255, 255, 0.1));
+  border-color: var(--vscode-panel-border, #555);
+}
+
+.toolbar-btn:active {
+  background: var(--vscode-toolbar-activeBackground, rgba(255, 255, 255, 0.15));
+}
+
+.toolbar-btn--bold   { font-weight: bold; }
+.toolbar-btn--italic { font-style: italic; }
+.toolbar-btn--strike { text-decoration: line-through; }
+.toolbar-btn--code   { font-family: 'SF Mono', Menlo, Consolas, monospace; font-size: 11px; }
+
+.toolbar-sep {
+  display: inline-block;
+  width: 1px;
+  height: 16px;
+  background: var(--vscode-panel-border, #555);
+  margin: 0 6px;
+  flex-shrink: 0;
+}
+
+/* ── Edit mode ───────────────────────────────────────────────────────────────── */
+#preview.preview--editing {
+  cursor: text;
+  caret-color: var(--vscode-editor-foreground, #ccc);
+}
+
+#preview.preview--editing:focus {
+  outline: none;
 }

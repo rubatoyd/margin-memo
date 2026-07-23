@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import MarkdownIt from 'markdown-it';
+import hljs from 'highlight.js';
 import { v4 as uuidv4 } from 'uuid';
 
 import type { Comment, CommentAnchor } from '../core/types.js';
@@ -21,7 +22,30 @@ export function getActiveFilePath(): string | undefined {
 // ── T010: renderMarkdown ──────────────────────────────────────────────────────
 
 // html: true — tables rely on `<br>` for intra-cell line breaks; source is the user's own markdown.
-const _md = new MarkdownIt({ html: true, linkify: true, typographer: true });
+// highlight — mirror VS Code's own preview: fenced blocks are highlighted with
+// highlight.js and wrapped in the `<pre class="hljs"><code><div>…</div></code></pre>`
+// structure the vscode-preview.css padding rules expect. The `language-<lang>`
+// class on <code> is what the editor's HTML→markdown round-trip reads back to
+// preserve the fence language, so it must survive even when highlighting is skipped.
+const _md = new MarkdownIt({
+  html: true,
+  linkify: true,
+  typographer: true,
+  highlight: (str: string, lang: string): string => {
+    const codeClass = lang ? ` class="language-${lang}"` : '';
+    let body: string;
+    if (lang && hljs.getLanguage(lang)) {
+      try {
+        body = hljs.highlight(str, { language: lang, ignoreIllegals: true }).value;
+      } catch {
+        body = _htmlEncode(str);
+      }
+    } else {
+      body = _htmlEncode(str);
+    }
+    return `<pre class="hljs"><code${codeClass}><div>${body}</div></code></pre>`;
+  },
+});
 
 export function renderMarkdown(mdSource: string): string {
   return _md.render(mdSource);
@@ -33,9 +57,15 @@ export function buildWebviewHtml(
   nonce: string,
   bodyHtml: string,
   webviewCssUri: vscode.Uri,
-  githubMarkdownCssUri: vscode.Uri,
+  vscodePreviewCssUri: vscode.Uri,
   webviewJsUri: vscode.Uri,
+  themeClass: string,
+  fontVars: string,
 ): string {
+  // vscode-preview.css (typography) loads first; styles.css (layout/gutter/comments)
+  // loads after so it wins any equal-specificity conflict. Font custom properties
+  // are injected via a nonced <style> — an inline `style=` attribute would be
+  // blocked by the `style-src 'nonce-…'` CSP.
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -43,11 +73,12 @@ export function buildWebviewHtml(
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src vscode-resource: https:;">
-  <link rel="stylesheet" nonce="${nonce}" href="${githubMarkdownCssUri}">
+  <link rel="stylesheet" nonce="${nonce}" href="${vscodePreviewCssUri}">
   <link rel="stylesheet" nonce="${nonce}" href="${webviewCssUri}">
+  <style nonce="${nonce}">:root { ${fontVars} }</style>
   <title>Markdown Preview</title>
 </head>
-<body>
+<body class="${themeClass}">
   <div id="canvas">
     <article id="preview" class="markdown-body">${bodyHtml}</article>
     <div id="gutter"></div>
@@ -55,6 +86,29 @@ export function buildWebviewHtml(
   <script nonce="${nonce}" src="${webviewJsUri}"></script>
 </body>
 </html>`;
+}
+
+/** Map the active VS Code color theme to the body class the preview CSS expects. */
+function _themeClass(): string {
+  switch (vscode.window.activeColorTheme.kind) {
+    case vscode.ColorThemeKind.Light: return 'vscode-light';
+    case vscode.ColorThemeKind.HighContrast: return 'vscode-high-contrast';
+    case vscode.ColorThemeKind.HighContrastLight: return 'vscode-high-contrast vscode-light';
+    default: return 'vscode-dark';
+  }
+}
+
+/** Build the `--markdown-*` custom-property declarations from user settings. */
+function _fontVars(): string {
+  const config = vscode.workspace.getConfiguration('markdown.preview');
+  const fontFamily = config.get<string>('fontFamily', '');
+  const fontSize = config.get<number>('fontSize', 14);
+  const lineHeight = config.get<number>('lineHeight', 1.6);
+  return [
+    fontFamily ? `--markdown-font-family: ${fontFamily};` : '',
+    `--markdown-font-size: ${fontSize}px;`,
+    `--markdown-line-height: ${lineHeight};`,
+  ].filter(Boolean).join(' ');
 }
 
 // ── T019: injectHighlights ────────────────────────────────────────────────────
@@ -416,8 +470,18 @@ export class CommentPreviewPanel {
       this._disposables,
     );
 
+    // Keep the preview's <body> theme class in sync with the active color theme.
+    this._disposables.push(
+      vscode.window.onDidChangeActiveColorTheme(() => {
+        void this._panel.webview.postMessage({ type: 'setTheme', themeClass: _themeClass() });
+      }),
+    );
+
     this._setWebviewContent();
   }
+
+  private _ownWritePending = false;
+  private _ownWriteTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** Dispatch messages received from the webview. */
   async handleMessage(msg: { type: string; [key: string]: unknown }): Promise<void> {
@@ -578,15 +642,36 @@ export class CommentPreviewPanel {
         await this._sendCurrentFile();
         break;
       }
+
+      // ── saveFile (debounced auto-save from the always-editable preview) ──
+      case 'saveFile': {
+        const markdown = String(msg['markdown'] ?? '');
+        const filePath = String(msg['filePath'] ?? '');
+        if (!markdown || !filePath) break;
+        try {
+          this._ownWritePending = true;
+          fs.writeFileSync(filePath, markdown, 'utf8');
+          // Keep suppressing the file-watcher re-render until 600ms after the
+          // LAST write, so a burst of auto-saves never resets the caret mid-edit.
+          if (this._ownWriteTimer) clearTimeout(this._ownWriteTimer);
+          this._ownWriteTimer = setTimeout(() => { this._ownWritePending = false; }, 600);
+        } catch (err) {
+          this._ownWritePending = false;
+          console.error('[comment] saveFile write error', err);
+        }
+        // Intentionally NOT re-rendering: the user is still editing the live DOM,
+        // and replacing innerHTML would reset their caret and selection.
+        break;
+      }
     }
   }
 
   /**
-   * Send rendered markdown HTML + file path to the webview.
-   * Re-used on every render (file open, file change, comment add/delete).
+   * Send rendered markdown HTML + raw markdown source + file path to the webview.
+   * Re-used on every render (file open, file change, comment add/delete, editor save).
    */
-  sendSetFileContent(html: string, filePath: string): void {
-    void this._panel.webview.postMessage({ type: 'setFileContent', html, filePath });
+  sendSetFileContent(html: string, markdown: string, filePath: string): void {
+    void this._panel.webview.postMessage({ type: 'setFileContent', html, markdown, filePath });
   }
 
   // ── Private methods ─────────────────────────────────────────────────────────
@@ -603,7 +688,7 @@ export class CommentPreviewPanel {
     // FileSystemWatcher: re-render within 3 seconds of file change (FR-004)
     this._fileWatcher = vscode.workspace.createFileSystemWatcher(filePath);
     this._fileWatcher.onDidChange(() => {
-      // Fire immediately — watcher latency is well under 3 s on local FS
+      if (this._ownWritePending) return; // skip re-render triggered by our own editor save
       void this._sendCurrentFile();
     });
     this._disposables.push(this._fileWatcher);
@@ -620,9 +705,9 @@ export class CommentPreviewPanel {
         path.join(this._context.extensionPath, 'out', 'webview', 'styles.css'),
       ),
     );
-    const githubMarkdownCssUri = webview.asWebviewUri(
+    const vscodePreviewCssUri = webview.asWebviewUri(
       vscode.Uri.file(
-        path.join(this._context.extensionPath, 'out', 'webview', 'github-markdown.css'),
+        path.join(this._context.extensionPath, 'out', 'webview', 'vscode-preview.css'),
       ),
     );
     const jsUri = webview.asWebviewUri(
@@ -631,7 +716,9 @@ export class CommentPreviewPanel {
       ),
     );
 
-    webview.html = buildWebviewHtml(nonce, '', cssUri, githubMarkdownCssUri, jsUri);
+    webview.html = buildWebviewHtml(
+      nonce, '', cssUri, vscodePreviewCssUri, jsUri, _themeClass(), _fontVars(),
+    );
   }
 
   private async _sendCurrentFile(): Promise<void> {
@@ -650,7 +737,7 @@ export class CommentPreviewPanel {
     const rawHtml = renderMarkdown(source);
     const html = injectHighlights(rawHtml, sidecar.comments, source);
 
-    this.sendSetFileContent(html, _activeFilePath);
+    this.sendSetFileContent(html, source, _activeFilePath);
 
     // Build GutterComment list for webview positioning
     const gutterComments: GutterComment[] = sidecar.comments.map((comment) => {

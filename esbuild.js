@@ -29,13 +29,11 @@ const webviewConfig = {
 async function main() {
   // Always copy CSS to out/webview/
   fs.mkdirSync('out/webview', { recursive: true });
-  if (fs.existsSync('src/webview/styles.css')) {
-    fs.copyFileSync('src/webview/styles.css', 'out/webview/styles.css');
+  for (const css of ['styles.css', 'vscode-preview.css']) {
+    if (fs.existsSync(`src/webview/${css}`)) {
+      fs.copyFileSync(`src/webview/${css}`, `out/webview/${css}`);
+    }
   }
-  fs.copyFileSync(
-    'node_modules/github-markdown-css/github-markdown.css',
-    'out/webview/github-markdown.css',
-  );
 
   if (watch) {
     const [ctx1, ctx2] = await Promise.all([

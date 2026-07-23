@@ -23,15 +23,54 @@ let _dragStartY = 0;
 /** Temporary span wrapping the selected text while the comment form is open. */
 let _draftAnchorSpan: HTMLSpanElement | null = null;
 
+// ── Editor state ──────────────────────────────────────────────────────────────
+// The preview is always editable (WYSIWYG). Changes auto-save on a debounce;
+// there is no explicit edit-mode toggle and no Save/Cancel step.
+
+let _markdownSource = '';
+let _currentFilePath = '';
+
+/** Markdown last written to disk — guards against redundant auto-saves. */
+let _lastSavedMarkdown = '';
+/** Debounce handle for auto-save. */
+let _saveTimer: ReturnType<typeof setTimeout> | undefined;
+/** rAF handle for batching gutter re-layout during typing. */
+let _gutterReflowRaf = 0;
+
+/** Set while a toolbar button is applying formatting, so the comment form's
+ *  blur handler doesn't cancel the pending anchor out from under it. */
+let _toolbarActionInProgress = false;
+/** The currently open comment form + its pending anchor id (if any). */
+let _activeFormEl: HTMLElement | null = null;
+let _activePendingAnchorId: string | null = null;
+
 // ── Boot ─────────────────────────────────────────────────────────────────────
 
 document.addEventListener('DOMContentLoaded', () => {
   vscode.postMessage({ type: 'ready' });
 
-  // Delegated anchor-click handler: selecting highlighted text in preview
+  // Inject toolbar before #canvas
+  const toolbar = _createToolbar();
+  const canvasEl = document.getElementById('canvas');
+  if (canvasEl) {
+    document.body.insertBefore(toolbar, canvasEl);
+  } else {
+    document.body.prepend(toolbar);
+  }
+
+  // Delegated anchor-click handler: clicking highlighted text in preview
   // makes the corresponding gutter card's left-edge line thick + white.
   const previewEl = document.getElementById('preview');
   if (previewEl) {
+    // Preview is always editable — WYSIWYG with auto-save.
+    previewEl.contentEditable = 'true';
+    (previewEl as HTMLElement).spellcheck = true;
+    previewEl.classList.add('preview--editing');
+    previewEl.addEventListener('input', _onPreviewInput);
+    previewEl.addEventListener('keydown', _onPreviewKeydown);
+    // Flush any pending auto-save when focus leaves the document body.
+    previewEl.addEventListener('blur', _flushSave);
+
     previewEl.addEventListener('click', (e: MouseEvent) => {
       const anchor = (e.target as HTMLElement).closest('.comment-anchor') as HTMLElement | null;
       document.querySelectorAll('.gutter-card--selected').forEach((el) => {
@@ -59,6 +98,52 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 });
 
+// ── Auto-save ──────────────────────────────────────────────────────────────────
+
+/** Fired on every edit to the preview: reflow gutter cards + schedule a save. */
+function _onPreviewInput(): void {
+  _scheduleGutterReflow();
+  _scheduleSave();
+}
+
+function _onPreviewKeydown(e: KeyboardEvent): void {
+  // Ctrl/Cmd+S: flush the pending auto-save immediately (no dialog).
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    _flushSave();
+  }
+}
+
+function _scheduleSave(): void {
+  if (_saveTimer) clearTimeout(_saveTimer);
+  _saveTimer = setTimeout(_flushSave, 500);
+}
+
+/** Convert the live preview to markdown and persist it if it changed. */
+function _flushSave(): void {
+  if (_saveTimer) {
+    clearTimeout(_saveTimer);
+    _saveTimer = undefined;
+  }
+  if (!_currentFilePath) return;
+  const preview = document.getElementById('preview');
+  if (!preview) return;
+  const md = _htmlToMarkdown(preview.innerHTML);
+  if (md === _lastSavedMarkdown) return;
+  _lastSavedMarkdown = md;
+  _markdownSource = md;
+  vscode.postMessage({ type: 'saveFile', filePath: _currentFilePath, markdown: md });
+}
+
+/** Batch gutter re-layout to once per frame while the user is typing. */
+function _scheduleGutterReflow(): void {
+  if (_gutterReflowRaf) return;
+  _gutterReflowRaf = requestAnimationFrame(() => {
+    _gutterReflowRaf = 0;
+    if (_lastComments.length > 0) _renderGutter(_lastComments);
+  });
+}
+
 // ── Draft anchor helpers ──────────────────────────────────────────────────────
 
 function _removeDraftAnchor(): void {
@@ -66,6 +151,12 @@ function _removeDraftAnchor(): void {
     _draftAnchorSpan.replaceWith(...Array.from(_draftAnchorSpan.childNodes));
     _draftAnchorSpan = null;
   }
+  // Also unwrap any draft spans left behind — e.g. cloned into a new block by a
+  // formatting action (heading/paragraph/blockquote) that ran while text was
+  // selected, since those rebuild the block via innerHTML.
+  document.getElementById('preview')
+    ?.querySelectorAll('span.comment-draft-anchor')
+    .forEach((s) => s.replaceWith(...Array.from(s.childNodes)));
 }
 
 // ── T020: drag-to-highlight selection handler ────────────────────────────────
@@ -146,9 +237,13 @@ function _processSelection(): void {
   }
 
   const firstRect = range.getClientRects()[0] ?? range.getBoundingClientRect();
-  // Convert viewport Y → canvas-document Y so the form is stable after scroll.
-  const canvasEl = document.getElementById('canvas');
-  const rectTop = firstRect.top + (canvasEl?.scrollTop ?? 0);
+  // Position everything in the gutter relative to the gutter's OWN top edge.
+  // Both rects come from the same viewport frame, so their difference is stable
+  // under scroll and unaffected by the always-on toolbar's height (the gutter's
+  // absolute-positioning origin sits below that toolbar).
+  const gutter = document.getElementById('gutter');
+  const gutterTop = gutter?.getBoundingClientRect().top ?? 0;
+  const rectTop = firstRect.top - gutterTop;
   const rectLeft = firstRect.left;
 
   const occurrenceIndex = _countOccurrencesBefore(selectedText, range);
@@ -164,6 +259,10 @@ function _processSelection(): void {
   } catch {
     console.log('[comment] surroundContents failed (cross-element selection) — continuing without draft highlight');
   }
+
+  // Persist any pending edits first so the host locates the anchor in a source
+  // that matches the text the user just selected (messages are handled in order).
+  _flushSave();
 
   vscode.postMessage({
     type: 'textSelected',
@@ -304,6 +403,9 @@ function dispatch(msg: { type: string; [key: string]: unknown }): void {
     case 'showCommentForm':
       showCommentForm(msg as unknown as ShowCommentFormMessage);
       break;
+    case 'setTheme':
+      document.body.className = String(msg['themeClass'] ?? '');
+      break;
   }
 }
 
@@ -312,6 +414,7 @@ function dispatch(msg: { type: string; [key: string]: unknown }): void {
 interface SetFileContentMessage {
   type: 'setFileContent';
   html: string;
+  markdown: string;
   filePath: string;
 }
 
@@ -346,9 +449,17 @@ interface GutterComment {
 // ── Handlers ──────────────────────────────────────────────────────────────────
 
 function setFileContent(msg: SetFileContentMessage): void {
+  _markdownSource = msg.markdown;
+  _lastSavedMarkdown = msg.markdown;
+  _currentFilePath = msg.filePath;
+
   const preview = document.getElementById('preview');
   if (preview) {
     preview.innerHTML = msg.html;
+    // Preserve always-editable state across re-renders.
+    preview.contentEditable = 'true';
+    (preview as HTMLElement).spellcheck = true;
+    preview.classList.add('preview--editing');
   }
   // Re-render gutter with updated DOM positions now that new HTML is set
   if (_lastComments.length > 0) {
@@ -393,8 +504,7 @@ function showCommentForm(msg: ShowCommentFormMessage): void {
   // Prefer the draft anchor's live rect for positioning — more reliable than
   // msg.rectTop for multi-block selections where `range.getClientRects()[0]`
   // sometimes returns an unexpected rect.
-  const canvasEl = document.getElementById('canvas');
-  const scroll = canvasEl?.scrollTop ?? 0;
+  const gutterTop = gutter.getBoundingClientRect().top;
   let newAnchorTop = msg.rectTop;
   let newAnchorLeft = msg.rectLeft;
   let newRowTop = msg.rectTop;
@@ -402,12 +512,12 @@ function showCommentForm(msg: ShowCommentFormMessage): void {
     const rects = _draftAnchorSpan.getClientRects();
     const firstRect = rects[0] ?? _draftAnchorSpan.getBoundingClientRect();
     if (firstRect.width > 0 || firstRect.height > 0) {
-      newAnchorTop = firstRect.top + scroll;
+      newAnchorTop = firstRect.top - gutterTop;
       newAnchorLeft = firstRect.left;
     }
     const row = _draftAnchorSpan.closest('tr');
     newRowTop = row
-      ? row.getBoundingClientRect().top + scroll
+      ? row.getBoundingClientRect().top - gutterTop
       : newAnchorTop;
   }
   entries.push({
@@ -467,6 +577,7 @@ function showCommentForm(msg: ShowCommentFormMessage): void {
     _done = true;
     _removeDraftAnchor();
     form.remove();
+    if (_activeFormEl === form) { _activeFormEl = null; _activePendingAnchorId = null; }
     vscode.postMessage({ type: 'submitComment', body, pendingAnchorId: msg.pendingAnchorId });
   };
 
@@ -475,6 +586,7 @@ function showCommentForm(msg: ShowCommentFormMessage): void {
     _done = true;
     _removeDraftAnchor();
     form.remove();
+    if (_activeFormEl === form) { _activeFormEl = null; _activePendingAnchorId = null; }
     vscode.postMessage({ type: 'cancelComment', pendingAnchorId: msg.pendingAnchorId });
   };
 
@@ -487,8 +599,11 @@ function showCommentForm(msg: ShowCommentFormMessage): void {
     }
   });
 
-  // Auto-save on blur: save if text present, cancel if empty
+  // Auto-save on blur: save if text present, cancel if empty.
+  // Skip while a toolbar button is formatting the selection — it manages the
+  // pending anchor itself so the empty form must not cancel mid-action.
   textarea.addEventListener('blur', () => {
+    if (_toolbarActionInProgress) return;
     if (textarea.value.trim() !== '') {
       _submit();
     } else {
@@ -498,6 +613,8 @@ function showCommentForm(msg: ShowCommentFormMessage): void {
 
   form.appendChild(textarea);
   gutter.appendChild(form);
+  _activeFormEl = form;
+  _activePendingAnchorId = msg.pendingAnchorId;
   textarea.focus();
 }
 
@@ -511,6 +628,9 @@ function renderComments(msg: RenderCommentsMessage): void {
 function _renderGutter(comments: GutterComment[]): void {
   const gutter = document.getElementById('gutter');
   if (!gutter) return;
+  // Card tops are measured from the gutter's own top edge (see the note in
+  // _processSelection) — scroll- and toolbar-height-independent.
+  const gutterTop = gutter.getBoundingClientRect().top;
 
   // Remove existing cards (preserve any open comment form)
   const existingCards = gutter.querySelectorAll('.gutter-card');
@@ -535,19 +655,15 @@ function _renderGutter(comments: GutterComment[]): void {
       if (mark) {
         // Use first client rect to get the position of the first line of the mark,
         // which gives the correct top and left for multi-line highlights.
-        // Add canvas.scrollTop to convert viewport Y → canvas-document Y so that
-        // cards stay aligned with their marks regardless of scroll position.
         const firstRect = mark.getClientRects()[0] ?? mark.getBoundingClientRect();
-        const canvasEl = document.getElementById('canvas');
-        const scroll = canvasEl?.scrollTop ?? 0;
-        const top = firstRect.top + scroll;
+        const top = firstRect.top - gutterTop;
         const left = firstRect.left;
         // For anchors inside a table row, use the row's top as the grouping key
         // so multiple cells on the same row sort top-left → bottom-right regardless
         // of differing line-wrap within each cell.
         const row = mark.closest('tr');
         const rowTop = row
-          ? row.getBoundingClientRect().top + scroll
+          ? row.getBoundingClientRect().top - gutterTop
           : top;
         positioned.push({ comment, top, left, rowTop });
       } else {
@@ -688,4 +804,392 @@ function _formatDate(iso: string): string {
   } catch {
     return iso;
   }
+}
+
+// ── Toolbar ───────────────────────────────────────────────────────────────────
+
+function _createToolbar(): HTMLElement {
+  const bar = document.createElement('div');
+  bar.id = 'editor-toolbar';
+
+  const groups: Array<Array<{ label: string; title: string; cls?: string; action: () => void }>> = [
+    [
+      { label: '¶',  title: 'Paragraph (normal text)', action: () => _toggleBlock('p') },
+      { label: 'H1', title: 'Heading 1', action: () => _toggleBlock('h1') },
+      { label: 'H2', title: 'Heading 2', action: () => _toggleBlock('h2') },
+      { label: 'H3', title: 'Heading 3', action: () => _toggleBlock('h3') },
+      { label: 'H4', title: 'Heading 4', action: () => _toggleBlock('h4') },
+    ],
+    [
+      { label: 'B',    title: 'Bold',          cls: 'toolbar-btn--bold',   action: () => document.execCommand('bold') },
+      { label: 'I',    title: 'Italic',        cls: 'toolbar-btn--italic', action: () => document.execCommand('italic') },
+      { label: 'S',    title: 'Strikethrough', cls: 'toolbar-btn--strike', action: () => document.execCommand('strikeThrough') },
+      { label: '</>',  title: 'Inline Code',   cls: 'toolbar-btn--code',   action: _insertInlineCode },
+      { label: '```',  title: 'Code Block',    cls: 'toolbar-btn--code',   action: _insertCodeBlock },
+      { label: '❝',   title: 'Blockquote',    action: () => _toggleBlock('blockquote') },
+    ],
+    [
+      { label: '• List',  title: 'Unordered List', action: () => document.execCommand('insertUnorderedList') },
+      { label: '1. List', title: 'Ordered List',   action: () => document.execCommand('insertOrderedList') },
+    ],
+    [
+      { label: 'Link',  title: 'Insert Link',            action: _insertLink },
+      { label: 'Img',   title: 'Insert Image',           action: _insertImage },
+      { label: '---',   title: 'Horizontal Rule',        action: _insertHR },
+      { label: 'Table', title: 'Insert Table',           action: _insertTable },
+      { label: '+Row',  title: 'Add Table Row Below',    action: _addTableRow },
+      { label: '−Row',  title: 'Remove Table Row',       action: _removeTableRow },
+      { label: '+Col',  title: 'Add Table Column After', action: _addTableColumn },
+      { label: '−Col',  title: 'Remove Table Column',    action: _removeTableColumn },
+    ],
+  ];
+
+  for (let gi = 0; gi < groups.length; gi++) {
+    for (const btn of groups[gi]) {
+      const el = document.createElement('button');
+      el.className = 'toolbar-btn' + (btn.cls ? ` ${btn.cls}` : '');
+      el.textContent = btn.label;
+      el.title = btn.title;
+      el.addEventListener('mousedown', (e) => {
+        e.preventDefault(); // keep focus on preview / restore selection
+        _applyToolbarAction(btn.action);
+      });
+      bar.appendChild(el);
+    }
+    if (gi < groups.length - 1) {
+      const sep = document.createElement('span');
+      sep.className = 'toolbar-sep';
+      bar.appendChild(sep);
+    }
+  }
+
+  return bar;
+}
+
+/**
+ * Run a toolbar formatting action against the user's current selection.
+ *
+ * When text is selected the comment form steals focus (so the user can type a
+ * comment immediately), which would otherwise leave `document.execCommand` with
+ * no editable selection to act on. So before formatting we restore focus to the
+ * preview and re-select the draft-anchored text, then dismiss the (empty) comment
+ * form afterwards — clicking a format button means "format", not "comment".
+ */
+function _applyToolbarAction(action: () => void): void {
+  const preview = document.getElementById('preview');
+  const hadDraft = !!_draftAnchorSpan;
+
+  if (preview && _draftAnchorSpan) {
+    _toolbarActionInProgress = true;
+    preview.focus();
+    const sel = window.getSelection();
+    if (sel) {
+      const range = document.createRange();
+      range.selectNodeContents(_draftAnchorSpan);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  }
+
+  action();
+
+  if (hadDraft) {
+    _removeDraftAnchor();
+    _dismissActiveForm();
+    _toolbarActionInProgress = false;
+  }
+  _scheduleSave();
+}
+
+/** Remove the open comment form (if any) and drop its pending anchor host-side. */
+function _dismissActiveForm(): void {
+  if (_activeFormEl) {
+    _activeFormEl.remove();
+    _activeFormEl = null;
+  }
+  if (_activePendingAnchorId) {
+    vscode.postMessage({ type: 'cancelComment', pendingAnchorId: _activePendingAnchorId });
+    _activePendingAnchorId = null;
+  }
+}
+
+// ── Formatting helpers ────────────────────────────────────────────────────────
+
+function _getClosest(node: Node | null, selector: string): Element | null {
+  if (!node) return null;
+  const el = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
+  return el?.closest(selector) ?? null;
+}
+
+function _toggleBlock(tag: string): void {
+  const sel = window.getSelection();
+  const node = sel?.anchorNode ?? null;
+  const block = _getClosest(node, 'h1,h2,h3,h4,h5,h6,p,li,blockquote,div') as HTMLElement | null;
+
+  if (block && block.closest('#preview')) {
+    if (block.tagName.toLowerCase() === tag) {
+      // Already this tag — revert to paragraph
+      const p = document.createElement('p');
+      p.innerHTML = block.innerHTML;
+      block.replaceWith(p);
+      _placeCursorAtEnd(p);
+    } else if (['h1','h2','h3','h4','h5','h6','p'].includes(tag) || tag === 'blockquote') {
+      const el = document.createElement(tag);
+      el.innerHTML = block.innerHTML;
+      block.replaceWith(el);
+      _placeCursorAtEnd(el);
+    } else {
+      document.execCommand('formatBlock', false, tag);
+    }
+  } else {
+    document.execCommand('formatBlock', false, tag);
+  }
+}
+
+function _placeCursorAtEnd(el: HTMLElement): void {
+  const sel = window.getSelection();
+  if (!sel) return;
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(false);
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+function _insertInlineCode(): void {
+  const sel = window.getSelection();
+  if (!sel) return;
+  if (sel.isCollapsed) {
+    document.execCommand('insertHTML', false, '<code>code</code>');
+    return;
+  }
+  const range = sel.getRangeAt(0);
+  const code = document.createElement('code');
+  code.appendChild(range.extractContents());
+  range.insertNode(code);
+  sel.removeAllRanges();
+  const r = document.createRange();
+  r.selectNodeContents(code);
+  sel.addRange(r);
+}
+
+function _insertCodeBlock(): void {
+  const sel = window.getSelection();
+  const selected = sel && !sel.isCollapsed ? sel.toString() : '';
+  const encoded = (selected || 'code')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  document.execCommand('insertHTML', false, `<pre><code>${encoded}</code></pre><p><br></p>`);
+}
+
+function _insertLink(): void {
+  const sel = window.getSelection();
+  const selectedText = sel?.toString().trim() ?? '';
+  const url = prompt('Enter URL:', 'https://');
+  if (!url) return;
+  if (sel && !sel.isCollapsed) {
+    document.execCommand('createLink', false, url);
+  } else {
+    document.execCommand('insertHTML', false, `<a href="${url}">${selectedText || url}</a>`);
+  }
+}
+
+function _insertImage(): void {
+  const sel = window.getSelection();
+  const selectedText = sel?.toString().trim() ?? '';
+  const url = prompt('Enter image URL:', 'https://');
+  if (!url) return;
+  const safeUrl = url.replace(/"/g, '&quot;');
+  const safeAlt = selectedText.replace(/"/g, '&quot;');
+  document.execCommand('insertHTML', false, `<img src="${safeUrl}" alt="${safeAlt}">`);
+}
+
+function _insertHR(): void {
+  document.execCommand('insertHorizontalRule');
+}
+
+function _insertTable(): void {
+  const html = `<table><thead><tr><th>Header 1</th><th>Header 2</th><th>Header 3</th></tr></thead><tbody><tr><td>Cell</td><td>Cell</td><td>Cell</td></tr><tr><td>Cell</td><td>Cell</td><td>Cell</td></tr></tbody></table><p><br></p>`;
+  document.execCommand('insertHTML', false, html);
+}
+
+function _addTableRow(): void {
+  const sel = window.getSelection();
+  const row = _getClosest(sel?.anchorNode ?? null, 'tr') as HTMLElement | null;
+  if (!row) return;
+  const cols = row.querySelectorAll('td, th').length;
+  const newRow = document.createElement('tr');
+  for (let i = 0; i < cols; i++) {
+    const td = document.createElement('td');
+    td.textContent = ' ';
+    newRow.appendChild(td);
+  }
+  row.after(newRow);
+}
+
+function _addTableColumn(): void {
+  const sel = window.getSelection();
+  const cell = _getClosest(sel?.anchorNode ?? null, 'td, th') as HTMLElement | null;
+  if (!cell) return;
+  const table = cell.closest('table');
+  if (!table) return;
+  const allRows = Array.from(table.querySelectorAll('tr')) as HTMLElement[];
+  const cellRow = cell.closest('tr') as HTMLElement;
+  const cellIndex = Array.from(cellRow.querySelectorAll('td, th')).indexOf(cell);
+  for (const row of allRows) {
+    const cells = Array.from(row.querySelectorAll('td, th')) as HTMLElement[];
+    const ref = cells[cellIndex];
+    if (!ref) continue;
+    const isHeader = ref.tagName.toLowerCase() === 'th';
+    const newCell = document.createElement(isHeader ? 'th' : 'td');
+    newCell.textContent = ' ';
+    ref.after(newCell);
+  }
+}
+
+function _removeTableRow(): void {
+  const sel = window.getSelection();
+  const row = _getClosest(sel?.anchorNode ?? null, 'tr') as HTMLElement | null;
+  if (!row) return;
+  const table = row.closest('table');
+  if (!table) return;
+  // Keep at least one row so the table (and its markdown header) survives.
+  if (table.querySelectorAll('tr').length <= 1) return;
+  row.remove();
+}
+
+function _removeTableColumn(): void {
+  const sel = window.getSelection();
+  const cell = _getClosest(sel?.anchorNode ?? null, 'td, th') as HTMLElement | null;
+  if (!cell) return;
+  const table = cell.closest('table');
+  if (!table) return;
+  const cellRow = cell.closest('tr') as HTMLElement;
+  const rowCells = Array.from(cellRow.querySelectorAll('td, th'));
+  // Keep at least one column.
+  if (rowCells.length <= 1) return;
+  const cellIndex = rowCells.indexOf(cell);
+  const allRows = Array.from(table.querySelectorAll('tr')) as HTMLElement[];
+  for (const row of allRows) {
+    const cells = Array.from(row.querySelectorAll('td, th')) as HTMLElement[];
+    cells[cellIndex]?.remove();
+  }
+}
+
+// ── HTML → Markdown converter ─────────────────────────────────────────────────
+
+function _htmlToMarkdown(html: string): string {
+  const doc = new DOMParser().parseFromString(`<!DOCTYPE html><body>${html}</body>`, 'text/html');
+  return _nodeToMd(doc.body).replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+function _nodeToMd(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return node.textContent ?? '';
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return '';
+
+  const el = node as HTMLElement;
+  const tag = el.tagName.toLowerCase();
+
+  switch (tag) {
+    case 'h1': return `# ${_childrenToMd(el).trim()}\n\n`;
+    case 'h2': return `## ${_childrenToMd(el).trim()}\n\n`;
+    case 'h3': return `### ${_childrenToMd(el).trim()}\n\n`;
+    case 'h4': return `#### ${_childrenToMd(el).trim()}\n\n`;
+    case 'h5': return `##### ${_childrenToMd(el).trim()}\n\n`;
+    case 'h6': return `###### ${_childrenToMd(el).trim()}\n\n`;
+    case 'p': { const t = _childrenToMd(el).trim(); return t ? `${t}\n\n` : ''; }
+    case 'strong': case 'b': return `**${_childrenToMd(el)}**`;
+    case 'em': case 'i': return `*${_childrenToMd(el)}*`;
+    case 'del': case 's': case 'strike': return `~~${_childrenToMd(el)}~~`;
+    case 'code': {
+      if (el.parentElement?.tagName.toLowerCase() === 'pre') return _childrenToMd(el);
+      const inner = el.textContent ?? '';
+      const tick = inner.includes('`') ? '``' : '`';
+      return `${tick}${inner}${tick}`;
+    }
+    case 'pre': {
+      const codeEl = el.querySelector('code');
+      const lang = (codeEl?.className ?? '').replace(/.*language-/, '').replace(/\s.*/, '');
+      const content = codeEl?.textContent ?? _childrenToMd(el);
+      return `\`\`\`${lang}\n${content.trim()}\n\`\`\`\n\n`;
+    }
+    case 'blockquote': {
+      const inner = _childrenToMd(el).trim();
+      return inner.split('\n').map(l => `> ${l}`).join('\n') + '\n\n';
+    }
+    case 'ul': return _listToMd(el, false) + '\n';
+    case 'ol': return _listToMd(el, true) + '\n';
+    case 'li': return _childrenToMd(el);
+    case 'a': {
+      const href = el.getAttribute('href') ?? '';
+      const text = _childrenToMd(el);
+      return href ? `[${text}](${href})` : text;
+    }
+    case 'img': {
+      const src = el.getAttribute('src') ?? '';
+      const alt = el.getAttribute('alt') ?? '';
+      return `![${alt}](${src})`;
+    }
+    case 'hr': return `---\n\n`;
+    case 'br': return '\n';
+    case 'table': return _tableToMd(el) + '\n\n';
+    case 'thead': case 'tbody': case 'tfoot': case 'tr': return _childrenToMd(el);
+    case 'th': case 'td': return _childrenToMd(el);
+    // Strip comment-anchor marks — keep only text content
+    case 'mark': return _childrenToMd(el);
+    case 'span': return _childrenToMd(el);
+    case 'div': {
+      const hasBlock = Array.from(el.children).some(c =>
+        ['p','h1','h2','h3','h4','h5','h6','ul','ol','blockquote','pre','table','hr','div'].includes(c.tagName.toLowerCase())
+      );
+      if (hasBlock) return _childrenToMd(el);
+      const inner = _childrenToMd(el).trim();
+      return inner ? `${inner}\n\n` : '';
+    }
+    case 'body': case 'article': case 'section': return _childrenToMd(el);
+    default: return _childrenToMd(el);
+  }
+}
+
+function _childrenToMd(el: HTMLElement): string {
+  return Array.from(el.childNodes).map(_nodeToMd).join('');
+}
+
+function _listToMd(el: HTMLElement, ordered: boolean, indent = 0): string {
+  const pad = '  '.repeat(indent);
+  let result = '';
+  let idx = 1;
+  for (const child of Array.from(el.children)) {
+    if (child.tagName.toLowerCase() !== 'li') continue;
+    let text = '';
+    let nested = '';
+    for (const node of Array.from(child.childNodes)) {
+      const t = (node as HTMLElement).tagName?.toLowerCase();
+      if (t === 'ul') { nested += _listToMd(node as HTMLElement, false, indent + 1); }
+      else if (t === 'ol') { nested += _listToMd(node as HTMLElement, true, indent + 1); }
+      else { text += _nodeToMd(node); }
+    }
+    const bullet = ordered ? `${idx}.` : '-';
+    result += `${pad}${bullet} ${text.trim()}\n${nested}`;
+    idx++;
+  }
+  return result;
+}
+
+function _tableToMd(table: HTMLElement): string {
+  const rows = Array.from(table.querySelectorAll('tr')) as HTMLElement[];
+  if (rows.length === 0) return '';
+  const headers = Array.from(rows[0].querySelectorAll('th, td') as NodeListOf<HTMLElement>)
+    .map(td => _childrenToMd(td).trim().replace(/\|/g, '\\|'));
+  if (headers.length === 0) return '';
+  let md = `| ${headers.join(' | ')} |\n| ${headers.map(() => '---').join(' | ')} |\n`;
+  for (let i = 1; i < rows.length; i++) {
+    const cells = Array.from(rows[i].querySelectorAll('td, th') as NodeListOf<HTMLElement>);
+    const vals = headers.map((_, j) => cells[j] ? _childrenToMd(cells[j]).trim().replace(/\|/g, '\\|') : '');
+    md += `| ${vals.join(' | ')} |\n`;
+  }
+  return md;
 }

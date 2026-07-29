@@ -5,7 +5,7 @@ import MarkdownIt from 'markdown-it';
 import hljs from 'highlight.js';
 import { v4 as uuidv4 } from 'uuid';
 
-import type { Comment, CommentAnchor } from '../core/types.js';
+import type { Comment, CommentAnchor, Sidecar } from '../core/types.js';
 import { createComment, deleteComment, updateComment } from '../core/comment.js';
 import { relocateAnchor } from '../core/anchor.js';
 import { readSidecar, writeSidecar, getSidecarPath } from '../core/sidecar.js';
@@ -405,6 +405,8 @@ export class CommentPreviewPanel {
   private _fileWatcher: vscode.FileSystemWatcher | undefined;
   private _context: vscode.ExtensionContext;
   private _pendingAnchor: PendingAnchor | undefined;
+  private _undoStack: Array<{ path: string; sidecar: Sidecar }> = [];
+  private _redoStack: Array<{ path: string; sidecar: Sidecar }> = [];
 
   /** Module-level getter: exposes the active file path to src/host/commands.ts */
   static get activeFilePath(): string | undefined {
@@ -598,6 +600,7 @@ export class CommentPreviewPanel {
 
         const sidecarPath = getSidecarPath(_activeFilePath);
         const sidecar = await readSidecar(sidecarPath);
+        this._pushUndo(sidecarPath, sidecar);
         const updated = { ...sidecar, comments: [...sidecar.comments, comment] };
         await writeSidecar(sidecarPath, updated);
 
@@ -622,6 +625,7 @@ export class CommentPreviewPanel {
 
         const sidecarPath = getSidecarPath(_activeFilePath);
         const sidecar = await readSidecar(sidecarPath);
+        this._pushUndo(sidecarPath, sidecar);
         const updated = updateComment(sidecar, commentId, body);
         await writeSidecar(sidecarPath, updated);
 
@@ -636,9 +640,31 @@ export class CommentPreviewPanel {
 
         const sidecarPath = getSidecarPath(_activeFilePath);
         const sidecar = await readSidecar(sidecarPath);
+        this._pushUndo(sidecarPath, sidecar);
         const updated = deleteComment(sidecar, commentId);
         await writeSidecar(sidecarPath, updated);
 
+        await this._sendCurrentFile();
+        break;
+      }
+
+      // ── undo / redo comment operations ───────────────────────────────────
+      case 'undo': {
+        const entry = this._undoStack.pop();
+        if (!entry) break;
+        const current = await readSidecar(entry.path);
+        this._redoStack.push({ path: entry.path, sidecar: current });
+        await writeSidecar(entry.path, entry.sidecar);
+        await this._sendCurrentFile();
+        break;
+      }
+
+      case 'redo': {
+        const entry = this._redoStack.pop();
+        if (!entry) break;
+        const current = await readSidecar(entry.path);
+        this._undoStack.push({ path: entry.path, sidecar: current });
+        await writeSidecar(entry.path, entry.sidecar);
         await this._sendCurrentFile();
         break;
       }
@@ -676,8 +702,15 @@ export class CommentPreviewPanel {
 
   // ── Private methods ─────────────────────────────────────────────────────────
 
+  private _pushUndo(sidecarPath: string, sidecar: Sidecar): void {
+    this._undoStack.push({ path: sidecarPath, sidecar });
+    this._redoStack = [];
+  }
+
   private _loadFile(filePath: string): void {
     _activeFilePath = filePath;
+    this._undoStack = [];
+    this._redoStack = [];
     this._panel.title = path.basename(filePath);
 
     // Replace any existing watcher for the previous file

@@ -15,3 +15,4 @@ out/**
 !out/extension.js
 !out/webview/main.js
 !out/webview/styles.css
+!out/webview/vscode-preview.css

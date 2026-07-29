@@ -2,41 +2,46 @@
 
 Leave Google Docs-style inline comments on `.md` files, directly in VS Code.
 
-Highlight any text, type your note, and it sticks to that passage — without touching the document itself. When you're done annotating, copy all your comments as a structured AI prompt and paste into your coding agent to get a revised draft back.
+Highlight any text, type your note, and it sticks to that passage — without touching the document itself. When you’re done annotating, copy all your comments as a structured AI prompt and paste into your coding agent to get a revised draft back.
 
 ---
 
 ## Install
 
-Works with VS Code, Cursor, Kiro, Windsurf, and any other VS Code-based IDE.
+Works with VS Code, Cursor, Kiro, Windsurf, and any other VS Code-based IDE. sds
 
 **Option 1 — Terminal:**
 
 VS Code
+
 ```bash
 curl -L https://github.com/erayalan/comment/releases/download/v0.1.0/comment-0.1.0.vsix -o /tmp/comment.vsix && code --install-extension /tmp/comment.vsix
 ```
 
 Cursor
+
 ```bash
 curl -L https://github.com/erayalan/comment/releases/download/v0.1.0/comment-0.1.0.vsix -o /tmp/comment.vsix && cursor --install-extension /tmp/comment.vsix
 ```
 
 Windsurf
+
 ```bash
 curl -L https://github.com/erayalan/comment/releases/download/v0.1.0/comment-0.1.0.vsix -o /tmp/comment.vsix && windsurf --install-extension /tmp/comment.vsix
 ```
 
 Kiro
+
 ```bash
 curl -L https://github.com/erayalan/comment/releases/download/v0.1.0/comment-0.1.0.vsix -o /tmp/comment.vsix && kiro --install-extension /tmp/comment.vsix
 ```
 
 **Option 2 — UI:**
+
 1. Download `comment-0.1.0.vsix`
 2. Open your IDE
 3. Press `Cmd+Shift+P` (Mac) or `Ctrl+Shift+P` (Windows/Linux)
-4. Type **"Extensions: Install from VSIX..."** and select it
+4. Type **“Extensions: Install from VSIX…”** and select it
 5. Navigate to the downloaded `.vsix` file and open it
 
 ---
@@ -44,18 +49,23 @@ curl -L https://github.com/erayalan/comment/releases/download/v0.1.0/comment-0.1
 ## Features
 
 ### Highlight text → type a comment
+
 Select any text in the preview. A cursor appears in the right gutter — start typing immediately. Click away to save.
 
 ### Nothing touches your `.md` files
+
 Comments are stored in a hidden sidecar file (`.filename.comments.json`) next to each markdown file. Your document is never modified.
 
 ### Copy & Save for AI review
-Click **Copy & Save Comments** to assemble all your annotations into a structured prompt. It's copied to your clipboard and saved as a versioned revision file (`CommentRevisions/Revision-R1.md`, `R2`, …). Paste into any AI — no setup required.
+
+Click **Copy & Save Comments** to assemble all your annotations into a structured prompt. It’s copied to your clipboard and saved as a versioned revision file (`CommentRevisions/Revision-R1.md`, `R2`, …). Paste into any AI — no setup required.
 
 ### Revision history
-Every "Copy & Save" creates a permanent snapshot in the **Revision History** sidebar panel. Delete individual revisions when you no longer need them.
+
+Every “Copy & Save” creates a permanent snapshot in the **Revision History** sidebar panel. Delete individual revisions when you no longer need them.
 
 ### Delete all comments
+
 Start a fresh annotation cycle with one click. A confirmation dialog protects you from accidental deletion.
 
 ---
@@ -97,9 +107,9 @@ For real-time collaborative annotation, use [VS Code Live Share](https://marketp
 1. The **host** opens the workspace and starts a Live Share session
 2. **Guests** join via the shared link — no extra setup needed
 3. Any participant can open the Comment preview panel and leave comments
-4. Comments are written to the host's sidecar files and are immediately visible to all participants in the session
+4. Comments are written to the host’s sidecar files and are immediately visible to all participants in the session
 
-This requires one team member to be the active host. For async workflows (no live session), commit the `.comments.json` sidecar files to Git so teammates can pull and see each other's annotations.
+This requires one team member to be the active host. For async workflows (no live session), commit the `.comments.json` sidecar files to Git so teammates can pull and see each other’s annotations.
 
 ---
 

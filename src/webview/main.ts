@@ -96,6 +96,16 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }).observe(previewEl);
   }
+
+  // Cmd+Z / Cmd+Shift+Z: route to host undo/redo when focus is not inside
+  // a contentEditable or text field (those use native browser undo instead).
+  document.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return;
+    const el = document.activeElement as HTMLElement | null;
+    if (el && (el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'INPUT')) return;
+    e.preventDefault();
+    vscode.postMessage({ type: e.shiftKey ? 'redo' : 'undo' });
+  });
 });
 
 // ── Auto-save ──────────────────────────────────────────────────────────────────

@@ -91,6 +91,7 @@
 #preview ul,
 #preview ol {
   margin-bottom: 0.7em;
+  padding-left: 1.2em;
 }
 
 #preview hr {
@@ -152,8 +153,9 @@
   line-height: 1.357em;
 }
 
-body.wordWrap #preview pre {
+#preview pre {
   white-space: pre-wrap;
+  word-break: break-word;
 }
 
 #preview pre:not(.hljs),

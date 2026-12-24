@@ -4,6 +4,8 @@ Write memos in the margin of Markdown documents and [Marp](https://marp.app) sli
 
 [한국어 설명](#한국어)
 
+![Two memos in the margin beside the passages they refer to](docs/images/memos.png)
+
 ## What it does
 
 - **Memos in the margin.** Select text, press `Tab`, and type. The memo stays beside the passage, even after the text around it changes. Your document is not touched: memos live in a hidden file next to it.
@@ -11,6 +13,10 @@ Write memos in the margin of Markdown documents and [Marp](https://marp.app) sli
 - **Marp slides as slides.** A file with `marp: true` opens as finished slides, with your own theme. Memos work on slides too. Switch to **Text** to edit.
 - **Review of outside changes.** When an AI agent, or any other program, changes an open file, the changed words are marked. Accept or decline them one at a time, all at once, or across all files.
 - **Memos for your AI agent.** Copy the memos of one file or all files as a single prompt, with the line number and heading for each memo.
+
+![Words changed outside the preview, each with Accept and Decline](docs/images/review.png)
+
+![A Marp deck shown as slides, with a memo](docs/images/slides.png)
 
 ## Start
 
@@ -60,6 +66,10 @@ Margin Memo sends nothing anywhere. A slide theme that refers to web fonts or pi
 - Slides are read-only in the slide view.
 - Works on files on disk, in a trusted workspace.
 
+## Questions and bugs
+
+Please open an [issue](https://github.com/rubatoyd/margin-memo/issues), in English or Korean.
+
 ## Credits
 
 Based on [Comment](https://github.com/erayalan/comment) by erayalan (MIT). Memos made with it open in Margin Memo. Slides are drawn with [Marp Core](https://github.com/marp-team/marp-core). See `ThirdPartyNotices.txt` for all included software. Margin Memo is not affiliated with Marp.
@@ -96,3 +106,4 @@ Based on [Comment](https://github.com/erayalan/comment) by erayalan (MIT). Memos
 - 각주 목록, 본문 속 각주, HTML로 쓴 부분은 미리보기에서 고칠 수 없습니다. **원고** 단추로 파일을 열어 고칩니다.
 - 첫 메모를 저장할 때 메모 파일을 탐색기에서 숨기고, git 저장소이면 `.gitignore`에 넣습니다. 설정 `marginMemo.hideDataFiles`와 `marginMemo.addToGitignore`로 끌 수 있습니다.
 - 확장이 문서 내용을 외부로 보내지 않습니다. 슬라이드 테마가 웹 글꼴이나 웹 그림을 쓰면 그 파일은 인터넷에서 불러옵니다.
+- 질문과 오류는 [GitHub 이슈](https://github.com/rubatoyd/margin-memo/issues)에 한국어로 남기셔도 됩니다.

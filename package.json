@@ -3,7 +3,7 @@
   "displayName": "%displayName%",
   "description": "%description%",
   "version": "1.0.0",
-  "publisher": "local",
+  "publisher": "rubatoyd",
   "engines": {
     "vscode": "^1.74.0"
   },
@@ -262,6 +262,14 @@
     "typescript": "^5.0.0"
   },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rubatoyd/margin-memo.git"
+  },
+  "homepage": "https://github.com/rubatoyd/margin-memo#readme",
+  "bugs": {
+    "url": "https://github.com/rubatoyd/margin-memo/issues"
+  },
   "keywords": [
     "markdown",
     "marp",

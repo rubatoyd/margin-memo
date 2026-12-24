@@ -11,8 +11,8 @@ export class MarkdownItem extends vscode.TreeItem {
     super(resourceUri, collapsibleState);
     if (!isDirectory) {
       this.command = {
-        command: 'comment.openPreview',
-        title: 'Open Markdown Preview',
+        command: 'marginMemo.openPreview',
+        title: 'Open in Margin Memo',
         arguments: [resourceUri],
       };
       this.iconPath = new vscode.ThemeIcon('markdown');

@@ -129,3 +129,26 @@ describe('relocateAnchor', () => {
     });
   });
 });
+
+import { approximateAnchor } from '../../src/core/anchor.js';
+
+describe('approximateAnchor (local patch)', () => {
+  const anchor = {
+    text: 'This theory starts from the book they wrote together.',
+    sourceOffset: 60,
+    contextBefore: 'explains both as one political process. ',
+    contextAfter: ' The two authors detach hegemony from class reductionism,',
+  };
+
+  it('points at the line that still holds the surrounding context', () => {
+    const source = '# Title\n\nUnrelated paragraph here.\n\nIt explains both as one process. They detach hegemony from class reductionism, and more.\n\nLast paragraph.\n';
+    const off = approximateAnchor(source, anchor);
+    assert.strictEqual(source.slice(off, off + 11), 'It explains');
+  });
+
+  it('falls back to the stored offset when nothing survives', () => {
+    const source = 'x'.repeat(200);
+    assert.strictEqual(approximateAnchor(source, anchor), 60);
+    assert.strictEqual(approximateAnchor('', anchor), -1);
+  });
+});

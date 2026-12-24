@@ -61,8 +61,8 @@ suite('MarkdownFileTree Integration Tests', () => {
     assert.ok(item.command, 'File item should have an openPreview command');
     assert.strictEqual(
       item.command?.command,
-      'comment.openPreview',
-      'Command should be comment.openPreview',
+      'marginMemo.openPreview',
+      'Command should be marginMemo.openPreview',
     );
     assert.ok(
       item.collapsibleState === vscode.TreeItemCollapsibleState.None,

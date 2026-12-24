@@ -1,15 +1,17 @@
 // src/host/commands.ts
 // VS Code command handlers for:
-//   comment.copyAndSave    — assemble prompt, copy to clipboard, write revision file
-//   comment.deleteAllComments — confirm then clear all sidecars workspace-wide
-//   comment.deleteRevision — confirm then delete a single revision file
+//   marginMemo.copyAndSave    — assemble prompt, copy to clipboard, write revision file
+//   marginMemo.deleteAllComments — confirm then clear all sidecars workspace-wide
+//   marginMemo.deleteRevision — confirm then delete a single revision file
 
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { assembleReviewPrompt } from '../core/prompt.js';
 import { writeRevisionFile } from '../core/revision.js';
+import { tr } from '../core/l10n.js';
 import { clearSidecar, getSidecarPath, readSidecar } from '../core/sidecar.js';
+import { prepareWorkspace } from './gitignore.js';
 import { CommentPreviewPanel } from './previewPanel.js';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -20,12 +22,21 @@ function mdFilenameFromSidecar(sidecarFsPath: string): string {
   return base.slice(1).replace(/\.comments\.json$/, ''); // file.md
 }
 
-// ── comment.copyAndSave ───────────────────────────────────────────────────────
+/** markdown text for location info in the prompt; undefined if unreadable. */
+function readSourceIfAny(mdFsPath: string): string | undefined {
+  try {
+    return fs.readFileSync(mdFsPath, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+// ── marginMemo.copyAndSave ───────────────────────────────────────────────────────
 
 export async function copyAndSave(): Promise<void> {
   const workspaceFolders = vscode.workspace.workspaceFolders;
   if (!workspaceFolders || workspaceFolders.length === 0) {
-    vscode.window.showInformationMessage('No workspace folder open.');
+    vscode.window.showInformationMessage(tr('Open a folder first.', '먼저 폴더를 여세요.'));
     return;
   }
 
@@ -38,9 +49,11 @@ export async function copyAndSave(): Promise<void> {
   const fileInputs = await Promise.all(
     sidecarUris.map(async (uri) => {
       const sidecar = await readSidecar(uri.fsPath);
+      const filename = mdFilenameFromSidecar(uri.fsPath);
       return {
-        filename: mdFilenameFromSidecar(uri.fsPath),
+        filename,
         comments: sidecar.comments,
+        source: readSourceIfAny(path.join(path.dirname(uri.fsPath), filename)),
       };
     }),
   );
@@ -48,7 +61,7 @@ export async function copyAndSave(): Promise<void> {
   // Guard: no comments anywhere
   const hasComments = fileInputs.some((f) => f.comments.length > 0);
   if (!hasComments) {
-    vscode.window.showInformationMessage('No comments found.');
+    vscode.window.showInformationMessage(tr('There are no memos.', '메모가 없습니다.'));
     return;
   }
 
@@ -58,12 +71,13 @@ export async function copyAndSave(): Promise<void> {
   const revisionsDir = path.join(workspaceRoot, 'CommentRevisions');
   let revisionPath: string;
   try {
+    await prepareWorkspace(revisionsDir);
     const result = await writeRevisionFile(revisionsDir, prompt);
     revisionPath = result.path;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     vscode.window.showErrorMessage(
-      `Comment: Could not write revision file to ${revisionsDir}: ${msg}`,
+      tr(`Could not write to ${revisionsDir}: ${msg}`, `${revisionsDir}에 기록 파일을 쓰지 못했습니다. ${msg}`),
     );
     return;
   }
@@ -72,32 +86,33 @@ export async function copyAndSave(): Promise<void> {
   await vscode.env.clipboard.writeText(prompt);
 
   vscode.window.showInformationMessage(
-    `Your comments have been copied to the clipboard and saved to ${path.relative(workspaceRoot, revisionPath)}`,
+    tr(`All memos copied, and saved to ${path.relative(workspaceRoot, revisionPath)}`, `메모를 모두 복사하고 ${path.relative(workspaceRoot, revisionPath)}에 저장했습니다.`),
   );
 }
 
-// ── comment.deleteRevision ────────────────────────────────────────────────────
+// ── marginMemo.deleteRevision ────────────────────────────────────────────────────
 
 export async function deleteRevision(item: { filePath: string }): Promise<void> {
+  const del = tr('Delete', '지우기');
   const answer = await vscode.window.showWarningMessage(
-    `Delete ${path.basename(item.filePath)}?`,
+    tr(`Delete ${path.basename(item.filePath)}?`, `${path.basename(item.filePath)}을(를) 지울까요?`),
     { modal: true },
-    'Delete',
+    del,
   );
 
-  if (answer !== 'Delete') {
+  if (answer !== del) {
     return;
   }
 
   await fs.promises.unlink(item.filePath);
 }
 
-// ── comment.copyFileComments ──────────────────────────────────────────────────
+// ── marginMemo.copyFileComments ──────────────────────────────────────────────────
 
 export async function copyFileComments(item: { resourceUri: vscode.Uri }): Promise<void> {
   const workspaceFolders = vscode.workspace.workspaceFolders;
   if (!workspaceFolders || workspaceFolders.length === 0) {
-    vscode.window.showInformationMessage('No workspace folder open.');
+    vscode.window.showInformationMessage(tr('Open a folder first.', '먼저 폴더를 여세요.'));
     return;
   }
 
@@ -107,23 +122,28 @@ export async function copyFileComments(item: { resourceUri: vscode.Uri }): Promi
   const sidecar = await readSidecar(sidecarPath);
 
   if (sidecar.comments.length === 0) {
-    vscode.window.showInformationMessage('No comments found in this file.');
+    vscode.window.showInformationMessage(tr('There are no memos in this file.', '이 파일에 메모가 없습니다.'));
     return;
   }
 
   const prompt = assembleReviewPrompt([
-    { filename: path.basename(mdFilePath), comments: sidecar.comments },
+    {
+      filename: path.basename(mdFilePath),
+      comments: sidecar.comments,
+      source: readSourceIfAny(mdFilePath),
+    },
   ]);
 
   const revisionsDir = path.join(workspaceRoot, 'CommentRevisions');
   let revisionPath: string;
   try {
+    await prepareWorkspace(revisionsDir);
     const result = await writeRevisionFile(revisionsDir, prompt);
     revisionPath = result.path;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     vscode.window.showErrorMessage(
-      `Comment: Could not write revision file to ${revisionsDir}: ${msg}`,
+      tr(`Could not write to ${revisionsDir}: ${msg}`, `${revisionsDir}에 기록 파일을 쓰지 못했습니다. ${msg}`),
     );
     return;
   }
@@ -131,42 +151,45 @@ export async function copyFileComments(item: { resourceUri: vscode.Uri }): Promi
   await vscode.env.clipboard.writeText(prompt);
 
   vscode.window.showInformationMessage(
-    `Comments for ${path.basename(mdFilePath)} copied to clipboard and saved to ${path.relative(workspaceRoot, revisionPath)}`,
+    tr(`Memos of ${path.basename(mdFilePath)} copied, and saved to ${path.relative(workspaceRoot, revisionPath)}`, `${path.basename(mdFilePath)}의 메모를 복사하고 ${path.relative(workspaceRoot, revisionPath)}에 저장했습니다.`),
   );
 }
 
-// ── comment.deleteFileComments ────────────────────────────────────────────────
+// ── marginMemo.deleteFileComments ────────────────────────────────────────────────
 
 export async function deleteFileComments(item: { resourceUri: vscode.Uri }): Promise<void> {
   const mdFilePath = item.resourceUri.fsPath;
   const filename = path.basename(mdFilePath);
 
+  const del = tr('Delete', '지우기');
   const answer = await vscode.window.showWarningMessage(
-    `Delete all comments in ${filename}?`,
+    tr(`Delete all memos in ${filename}?`, `${filename}의 메모를 모두 지울까요?`),
     { modal: true },
-    'Delete',
+    del,
   );
 
-  if (answer !== 'Delete') {
+  if (answer !== del) {
     return;
   }
 
   await clearSidecar(getSidecarPath(mdFilePath));
   await CommentPreviewPanel.refresh();
 
-  vscode.window.showInformationMessage(`Deleted all comments in ${filename}.`);
+  vscode.window.showInformationMessage(tr(`Deleted all memos in ${filename}.`, `${filename}의 메모를 모두 지웠습니다.`));
 }
 
-// ── comment.deleteAllComments ─────────────────────────────────────────────────
+// ── marginMemo.deleteAllComments ─────────────────────────────────────────────────
 
 export async function deleteAllComments(): Promise<void> {
+  const del = tr('Delete All', '모두 지우기');
   const answer = await vscode.window.showWarningMessage(
-    'Do you really want to delete all your comments in all your files? Make sure to Copy and Save your Comments first.',
-    'Delete All',
-    'Cancel',
+    tr('Delete all memos in all files? This cannot be undone. Copy and save them first if you need them.',
+      '모든 파일의 메모를 다 지울까요? 되살릴 수 없습니다. 필요하면 먼저 복사해 저장하세요.'),
+    { modal: true },
+    del,
   );
 
-  if (answer !== 'Delete All') {
+  if (answer !== del) {
     return;
   }
 
@@ -178,6 +201,6 @@ export async function deleteAllComments(): Promise<void> {
   await CommentPreviewPanel.refresh();
 
   vscode.window.showInformationMessage(
-    `Deleted all comments (${sidecarUris.length} file${sidecarUris.length === 1 ? '' : 's'} cleared).`,
+    tr(`Deleted all memos (${sidecarUris.length} files).`, `메모를 모두 지웠습니다(파일 ${sidecarUris.length}개).`),
   );
 }

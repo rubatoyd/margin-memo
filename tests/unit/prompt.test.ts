@@ -75,3 +75,33 @@ describe('assembleReviewPrompt', () => {
     assert.ok(!result.includes('# File: b.md'));
   });
 });
+
+describe('assembleReviewPrompt location (local patch)', () => {
+  const source = '# Title\n\nintro text\n\n## Part two\n\nfirst target here\n\n```\n# not a heading\n```\n\nsecond target here\n';
+
+  function at(text: string): Comment {
+    return {
+      id: 'x',
+      anchor: { text, sourceOffset: source.indexOf(text), contextBefore: '', contextAfter: '' },
+      body: 'b',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    };
+  }
+
+  it('adds line number and nearest heading, ignoring fenced code', () => {
+    const result = assembleReviewPrompt([
+      { filename: 'a.md', comments: [at('intro'), at('second target')], source },
+    ]);
+    assert.ok(result.includes('**Location:** line 3, under "# Title"'));
+    assert.ok(result.includes('**Location:** line 13, under "## Part two"'));
+  });
+
+  it('omits the location when the source is missing or the anchor is gone', () => {
+    const noSource = assembleReviewPrompt([{ filename: 'a.md', comments: [at('intro')] }]);
+    assert.ok(!noSource.includes('**Location:**'));
+    const gone = assembleReviewPrompt([
+      { filename: 'a.md', comments: [makeComment('not in the file', 'b')], source },
+    ]);
+    assert.ok(!gone.includes('**Location:**'));
+  });
+});

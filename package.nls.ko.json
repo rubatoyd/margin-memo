@@ -1,0 +1,22 @@
+{
+  "displayName": "Margin Memo: 마크다운·Marp 메모와 검토",
+  "description": "마크다운 문서와 Marp 슬라이드의 여백에 메모를 달고, 미리보기에서 바로 고치고, AI 에이전트가 고친 곳을 하나씩 수락하거나 거절합니다.",
+  "untrusted": "Margin Memo는 폴더 안의 파일을 고치므로 신뢰하는 작업 영역에서만 작동합니다.",
+  "virtual": "Margin Memo는 디스크에 있는 파일을 읽고 씁니다.",
+  "view.files": "마크다운 파일",
+  "view.history": "복사한 메모",
+  "cmd.openPreview": "미리보기 열기",
+  "cmd.openPreviewToSide": "옆에 미리보기 열기",
+  "cmd.copyAndSave": "메모 모두 복사",
+  "cmd.deleteAllComments": "메모 모두 지우기",
+  "cmd.deleteRevision": "이 기록 지우기",
+  "cmd.copyFileComments": "이 파일의 메모 복사",
+  "cmd.deleteFileComments": "이 파일의 메모 지우기",
+  "cmd.acceptAllChanges": "이 파일의 바뀐 곳 모두 수락",
+  "cmd.acceptAllChangesInAllFiles": "모든 파일의 바뀐 곳 모두 수락",
+  "cfg.autoSave": "미리보기에서 고친 내용을 입력이 멈춘 뒤 자동으로 파일에 저장합니다. 끄면 Ctrl+S로 저장합니다.",
+  "cfg.autoSaveDelay": "마지막 입력 뒤 저장할 때까지 기다리는 시간(밀리초)입니다.",
+  "cfg.review": "AI 에이전트 등 미리보기 바깥에서 파일을 고치면 바뀐 낱말을 표시하고, 하나씩 수락하거나 거절하게 합니다.",
+  "cfg.hide": "메모 파일(`.이름.md.comments.json`)과 `CommentRevisions` 폴더를 탐색기에서 숨깁니다. 첫 메모를 저장할 때 작업 영역의 `files.exclude` 설정에 적용합니다.",
+  "cfg.gitignore": "git 저장소에서 첫 메모를 저장할 때 메모 파일과 `CommentRevisions` 폴더를 `.gitignore`에 넣습니다."
+}

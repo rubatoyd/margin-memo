@@ -3,52 +3,28 @@ import { copyAndSave, copyFileComments, deleteAllComments, deleteFileComments, d
 import { MarkdownFileTree } from './fileTree.js';
 import { RevisionTreeProvider } from './revisionsTree.js';
 import { CommentPreviewPanel } from './previewPanel.js';
-import { ensureGitignore } from './gitignore.js';
+import { setLanguage, tr } from '../core/l10n.js';
 
 export function activate(context: vscode.ExtensionContext): void {
-  const workspaceFolders = vscode.workspace.workspaceFolders;
-  if (!workspaceFolders || workspaceFolders.length === 0) {
-    return;
+  setLanguage(vscode.env.language);
+  // The side bar lists the files of the first folder; without a folder, a single
+  // file still opens in the preview.
+  const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  if (workspaceRoot) {
+    const fileTree = new MarkdownFileTree(workspaceRoot);
+    const history = new RevisionTreeProvider(workspaceRoot);
+    context.subscriptions.push(
+      fileTree,
+      history,
+      vscode.window.registerTreeDataProvider('marginMemo.files', fileTree),
+      vscode.window.registerTreeDataProvider('marginMemo.history', history),
+    );
   }
 
-  const workspaceRoot = workspaceFolders[0].uri.fsPath;
-
-  // Keep the workspace .gitignore in sync so sidecar comment files and saved
-  // revisions never get committed to the user's repo.
-  void ensureGitignore(workspaceRoot);
-
-  // Hide CommentRevisions/ and sidecar JSON files from Explorer via workspace files.exclude
-  const filesConfig = vscode.workspace.getConfiguration('files');
-  const exclude = filesConfig.get<Record<string, boolean>>('exclude') ?? {};
-  let excludeChanged = false;
-  if (!exclude['CommentRevisions/']) {
-    exclude['CommentRevisions/'] = true;
-    excludeChanged = true;
-  }
-  if (!exclude['**/.*.comments.json']) {
-    exclude['**/.*.comments.json'] = true;
-    excludeChanged = true;
-  }
-  if (excludeChanged) {
-    void filesConfig.update('exclude', exclude, vscode.ConfigurationTarget.Workspace);
-  }
-
-  // Register sidebar file tree (US1)
-  const fileTree = new MarkdownFileTree(workspaceRoot);
-  context.subscriptions.push(
-    vscode.window.registerTreeDataProvider('comment-file-tree', fileTree),
-  );
-
-  // Register revisions tree
-  const revisionTree = new RevisionTreeProvider(workspaceRoot);
-  context.subscriptions.push(
-    vscode.window.registerTreeDataProvider('comment-revisions-tree', revisionTree),
-  );
-
-  // comment.openPreview — opens/reveals the preview panel for a given .md file
+  // marginMemo.openPreview — opens/reveals the preview panel for a given .md file
   context.subscriptions.push(
     vscode.commands.registerCommand(
-      'comment.openPreview',
+      'marginMemo.openPreview',
       (uri?: vscode.Uri) => {
         const filePath = uri?.fsPath;
         CommentPreviewPanel.createOrShow(context, filePath);
@@ -56,37 +32,84 @@ export function activate(context: vscode.ExtensionContext): void {
     ),
   );
 
-  // comment.copyAndSave — assemble prompt from all commented files, copy + save (US3)
+  // open the comment preview for the current markdown file,
+  // beside the editor, without going through the Comment sidebar.
   context.subscriptions.push(
-    vscode.commands.registerCommand('comment.copyAndSave', () => {
+    vscode.commands.registerCommand(
+      'marginMemo.openPreviewToSide',
+      (uri?: vscode.Uri) => {
+        const target = uri ?? vscode.window.activeTextEditor?.document.uri;
+        if (!target || target.scheme !== 'file' || !/\.(md|markdown)$/i.test(target.fsPath)) {
+          void vscode.window.showInformationMessage(tr('Open a Markdown file first.', '먼저 마크다운 파일을 여세요.'));
+          return;
+        }
+        CommentPreviewPanel.createOrShow(context, target.fsPath, true);
+      },
+    ),
+  );
+
+  // accept outside changes in the current file, or in all files.
+  context.subscriptions.push(
+    vscode.commands.registerCommand('marginMemo.acceptAllChanges', (uri?: vscode.Uri) => {
+      const doc = uri ?? vscode.window.activeTextEditor?.document.uri;
+      const file = doc?.scheme === 'file' && /\.(md|markdown)$/i.test(doc.fsPath)
+        ? doc.fsPath
+        : CommentPreviewPanel.activeFilePath;
+      if (!file) {
+        void vscode.window.showInformationMessage(tr('Open a Markdown file first.', '먼저 마크다운 파일을 여세요.'));
+        return;
+      }
+      CommentPreviewPanel.acceptAllInFile(context, file);
+    }),
+    vscode.commands.registerCommand('marginMemo.acceptAllChangesInAllFiles', () => {
+      void CommentPreviewPanel.acceptAllInAllFiles(context);
+    }),
+  );
+
+  // list "Comment Preview" in the editor picker for markdown files.
+  context.subscriptions.push(
+    vscode.window.registerCustomEditorProvider(
+      'marginMemo.preview',
+      {
+        resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel): void {
+          CommentPreviewPanel.adopt(context, panel, document.uri.fsPath);
+        },
+      },
+      { webviewOptions: { retainContextWhenHidden: true }, supportsMultipleEditorsPerDocument: false },
+    ),
+  );
+
+  // marginMemo.copyAndSave — assemble prompt from all commented files, copy + save (US3)
+  context.subscriptions.push(
+    vscode.commands.registerCommand('marginMemo.copyAndSave', () => {
       void copyAndSave();
     }),
   );
 
-  // comment.deleteAllComments — confirm then clear all sidecars workspace-wide (US4)
+  // marginMemo.deleteAllComments — confirm then clear all sidecars workspace-wide (US4)
   context.subscriptions.push(
-    vscode.commands.registerCommand('comment.deleteAllComments', () => {
+    vscode.commands.registerCommand('marginMemo.deleteAllComments', () => {
       void deleteAllComments();
     }),
   );
 
-  // comment.copyFileComments — copy & save comments for a single file
+  // marginMemo.copyFileComments — copy & save comments for a single file
   context.subscriptions.push(
-    vscode.commands.registerCommand('comment.copyFileComments', (item) => {
+    vscode.commands.registerCommand('marginMemo.copyFileComments', (item) => {
       void copyFileComments(item);
     }),
   );
 
-  // comment.deleteFileComments — confirm then clear a single file's sidecar
+  // marginMemo.deleteFileComments — confirm then clear a single file's sidecar
   context.subscriptions.push(
-    vscode.commands.registerCommand('comment.deleteFileComments', (item) => {
+    vscode.commands.registerCommand('marginMemo.deleteFileComments', (item) => {
       void deleteFileComments(item);
     }),
   );
 
-  // comment.deleteRevision — confirm then delete a single revision file
+  // marginMemo.deleteRevision — confirm then delete a single revision file
   context.subscriptions.push(
-    vscode.commands.registerCommand('comment.deleteRevision', (item) => {
+    vscode.commands.registerCommand('marginMemo.deleteRevision', (item) => {
       void deleteRevision(item);
     }),
   );

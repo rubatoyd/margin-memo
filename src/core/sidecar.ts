@@ -27,7 +27,7 @@ export async function readSidecar(filePath: string): Promise<Sidecar> {
       return { version: 1, comments: [] };
     }
     // Other read errors — treat as empty sidecar
-    console.warn(`[comment] Failed to read sidecar ${filePath}:`, err);
+    console.warn(`[margin-memo] Failed to read sidecar ${filePath}:`, err);
     return { version: 1, comments: [] };
   }
 
@@ -35,12 +35,12 @@ export async function readSidecar(filePath: string): Promise<Sidecar> {
   try {
     parsed = JSON.parse(raw);
   } catch {
-    console.warn(`[comment] Sidecar ${filePath} contains invalid JSON — treating as empty.`);
+    console.warn(`[margin-memo] Sidecar ${filePath} contains invalid JSON — treating as empty.`);
     return { version: 1, comments: [] };
   }
 
   if (!_isRawSidecar(parsed)) {
-    console.warn(`[comment] Sidecar ${filePath} has invalid structure — treating as empty.`);
+    console.warn(`[margin-memo] Sidecar ${filePath} has invalid structure — treating as empty.`);
     return { version: 1, comments: [] };
   }
 
@@ -50,7 +50,7 @@ export async function readSidecar(filePath: string): Promise<Sidecar> {
     if (_isValidComment(entry)) {
       valid.push(entry as Comment);
     } else {
-      console.warn(`[comment] Dropping invalid comment entry in ${filePath}:`, entry);
+      console.warn(`[margin-memo] Dropping invalid comment entry in ${filePath}:`, entry);
     }
   }
 

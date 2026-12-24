@@ -31,3 +31,6 @@ BACKLOG.md
 
 # Comment extension — local data (auto-added)
 **/.*.comments.json
+
+ThirdPartyNotices.txt
+*.vsix

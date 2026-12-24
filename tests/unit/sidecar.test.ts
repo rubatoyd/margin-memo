@@ -223,7 +223,7 @@ describe('clearSidecar', () => {
 describe('getSidecarPath', () => {
   it('returns .{filename}.comments.json in the same directory', () => {
     const result = getSidecarPath('/workspace/docs/guide.md');
-    assert.strictEqual(result, '/workspace/docs/.guide.md.comments.json');
+    assert.strictEqual(result, path.join('/workspace/docs', '.guide.md.comments.json'));
   });
 
   it('handles filenames without a directory component', () => {

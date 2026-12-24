@@ -14,93 +14,93 @@
 /* ── Base typography ─────────────────────────────────────────────────────────
    NOTE: the upstream rule also sets `padding: 0 26px` on html/body — omitted
    here because #preview's padding is owned by the layout in styles.css. */
-#preview {
+#preview:where(.markdown-body) {
   font-family: var(--markdown-font-family, -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", system-ui, "Ubuntu", "Droid Sans", sans-serif);
   font-size: var(--markdown-font-size, 14px);
   line-height: var(--markdown-line-height, 22px);
   word-wrap: break-word;
 }
 
-#preview h1,
-#preview h2,
-#preview h3,
-#preview h4,
-#preview h5,
-#preview h6,
-#preview p,
-#preview ol,
-#preview ul,
-#preview pre {
+#preview:where(.markdown-body) h1,
+#preview:where(.markdown-body) h2,
+#preview:where(.markdown-body) h3,
+#preview:where(.markdown-body) h4,
+#preview:where(.markdown-body) h5,
+#preview:where(.markdown-body) h6,
+#preview:where(.markdown-body) p,
+#preview:where(.markdown-body) ol,
+#preview:where(.markdown-body) ul,
+#preview:where(.markdown-body) pre {
   margin-top: 0;
 }
 
-#preview h1,
-#preview h2,
-#preview h3,
-#preview h4,
-#preview h5,
-#preview h6 {
+#preview:where(.markdown-body) h1,
+#preview:where(.markdown-body) h2,
+#preview:where(.markdown-body) h3,
+#preview:where(.markdown-body) h4,
+#preview:where(.markdown-body) h5,
+#preview:where(.markdown-body) h6 {
   font-weight: 600;
   margin-top: 24px;
   margin-bottom: 16px;
   line-height: 1.25;
 }
 
-#preview sub,
-#preview sup {
+#preview:where(.markdown-body) sub,
+#preview:where(.markdown-body) sup {
   line-height: 0;
 }
 
-#preview ul ul:first-child,
-#preview ul ol:first-child,
-#preview ol ul:first-child,
-#preview ol ol:first-child {
+#preview:where(.markdown-body) ul ul:first-child,
+#preview:where(.markdown-body) ul ol:first-child,
+#preview:where(.markdown-body) ol ul:first-child,
+#preview:where(.markdown-body) ol ol:first-child {
   margin-bottom: 0;
 }
 
-#preview img,
-#preview video {
+#preview:where(.markdown-body) img,
+#preview:where(.markdown-body) video {
   max-width: 100%;
   max-height: 100%;
 }
 
-#preview a {
+#preview:where(.markdown-body) a {
   text-decoration: none;
 }
 
-#preview a:hover {
+#preview:where(.markdown-body) a:hover {
   text-decoration: underline;
 }
 
-#preview a:focus,
-#preview input:focus,
-#preview select:focus,
-#preview textarea:focus {
+#preview:where(.markdown-body) a:focus,
+#preview:where(.markdown-body) input:focus,
+#preview:where(.markdown-body) select:focus,
+#preview:where(.markdown-body) textarea:focus {
   outline: 1px solid -webkit-focus-ring-color;
   outline-offset: -1px;
 }
 
-#preview p {
+#preview:where(.markdown-body) p {
   margin-bottom: 16px;
 }
 
-#preview li p {
+#preview:where(.markdown-body) li p {
   margin-bottom: 0.7em;
 }
 
-#preview ul,
-#preview ol {
+#preview:where(.markdown-body) ul,
+#preview:where(.markdown-body) ol {
   margin-bottom: 0.7em;
   padding-left: 1.2em;
 }
 
-#preview hr {
+#preview:where(.markdown-body) hr {
   border: 0;
   height: 1px;
   border-bottom: 1px solid;
 }
 
-#preview h1 {
+#preview:where(.markdown-body) h1 {
   font-size: 2em;
   margin-top: 0;
   padding-bottom: 0.3em;
@@ -108,38 +108,38 @@
   border-bottom-style: solid;
 }
 
-#preview h2 {
+#preview:where(.markdown-body) h2 {
   font-size: 1.5em;
   padding-bottom: 0.3em;
   border-bottom-width: 1px;
   border-bottom-style: solid;
 }
 
-#preview h3 { font-size: 1.25em; }
-#preview h4 { font-size: 1em; }
-#preview h5 { font-size: 0.875em; }
-#preview h6 { font-size: 0.85em; }
+#preview:where(.markdown-body) h3 { font-size: 1.25em; }
+#preview:where(.markdown-body) h4 { font-size: 1em; }
+#preview:where(.markdown-body) h5 { font-size: 0.875em; }
+#preview:where(.markdown-body) h6 { font-size: 0.85em; }
 
-#preview table {
+#preview:where(.markdown-body) table {
   border-collapse: collapse;
   margin-bottom: 0.7em;
 }
 
-#preview th {
+#preview:where(.markdown-body) th {
   text-align: left;
   border-bottom: 1px solid;
 }
 
-#preview th,
-#preview td {
+#preview:where(.markdown-body) th,
+#preview:where(.markdown-body) td {
   padding: 5px 10px;
 }
 
-#preview table > tbody > tr + tr > td {
+#preview:where(.markdown-body) table > tbody > tr + tr > td {
   border-top: 1px solid;
 }
 
-#preview blockquote {
+#preview:where(.markdown-body) blockquote {
   margin: 0;
   padding: 0px 16px 0 10px;
   border-left-width: 5px;
@@ -147,92 +147,92 @@
   border-radius: 2px;
 }
 
-#preview code {
+#preview:where(.markdown-body) code {
   font-family: var(--vscode-editor-font-family, "SF Mono", Monaco, Menlo, Consolas, "Ubuntu Mono", "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace);
   font-size: 1em;
   line-height: 1.357em;
 }
 
-#preview pre {
+#preview:where(.markdown-body) pre {
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-#preview pre:not(.hljs),
-#preview pre.hljs code > div {
+#preview:where(.markdown-body) pre:not(.hljs),
+#preview:where(.markdown-body) pre.hljs code > div {
   padding: 16px;
   border-radius: 3px;
   overflow: auto;
 }
 
-#preview pre code {
+#preview:where(.markdown-body) pre code {
   display: inline-block;
   color: var(--vscode-editor-foreground);
   tab-size: 4;
   background: none;
 }
 
-#preview pre {
+#preview:where(.markdown-body) pre {
   background-color: var(--vscode-textCodeBlock-background);
   border: 1px solid var(--vscode-widget-border);
 }
 
 /* ── Theme: border and separator colors ─────────────────────────────────────── */
-.vscode-high-contrast #preview h1 {
+.vscode-high-contrast #preview:where(.markdown-body) h1 {
   border-color: rgb(0, 0, 0);
 }
 
-.vscode-light #preview th {
+.vscode-light #preview:where(.markdown-body) th {
   border-color: rgba(0, 0, 0, 0.69);
 }
 
-.vscode-dark #preview th {
+.vscode-dark #preview:where(.markdown-body) th {
   border-color: rgba(255, 255, 255, 0.69);
 }
 
-.vscode-light #preview h1,
-.vscode-light #preview h2,
-.vscode-light #preview hr,
-.vscode-light #preview td {
+.vscode-light #preview:where(.markdown-body) h1,
+.vscode-light #preview:where(.markdown-body) h2,
+.vscode-light #preview:where(.markdown-body) hr,
+.vscode-light #preview:where(.markdown-body) td {
   border-color: rgba(0, 0, 0, 0.18);
 }
 
-.vscode-dark #preview h1,
-.vscode-dark #preview h2,
-.vscode-dark #preview hr,
-.vscode-dark #preview td {
+.vscode-dark #preview:where(.markdown-body) h1,
+.vscode-dark #preview:where(.markdown-body) h2,
+.vscode-dark #preview:where(.markdown-body) hr,
+.vscode-dark #preview:where(.markdown-body) td {
   border-color: rgba(255, 255, 255, 0.18);
 }
 
 /* ── Frontmatter block ───────────────────────────────────────────────────────── */
-#preview table.frontmatter {
+#preview:where(.markdown-body) table.frontmatter {
   margin-bottom: 16px;
   border-collapse: collapse;
 }
 
-#preview table.frontmatter th,
-#preview table.frontmatter td {
+#preview:where(.markdown-body) table.frontmatter th,
+#preview:where(.markdown-body) table.frontmatter td {
   padding: 6px 13px;
   border: 1px solid var(--vscode-widget-border, rgba(127, 127, 127, 0.35));
   text-align: left;
   vertical-align: top;
 }
 
-#preview table.frontmatter th {
+#preview:where(.markdown-body) table.frontmatter th {
   font-weight: 600;
   white-space: nowrap;
 }
 
-#preview table.frontmatter td > ul {
+#preview:where(.markdown-body) table.frontmatter td > ul {
   margin: 0;
   padding-left: 1.2em;
 }
 
-#preview pre.frontmatter {
+#preview:where(.markdown-body) pre.frontmatter {
   margin-bottom: 16px;
 }
 
-#preview .frontmatter-error {
+#preview:where(.markdown-body) .frontmatter-error {
   margin-bottom: 16px;
   padding: 8px 13px;
   border-left: 4px solid var(--vscode-editorError-foreground, #f48771);
@@ -240,7 +240,7 @@
   color: var(--vscode-editorError-foreground, #f48771);
 }
 
-#preview .frontmatter-error pre {
+#preview:where(.markdown-body) .frontmatter-error pre {
   margin: 6px 0 0;
   white-space: pre-wrap;
   color: inherit;
@@ -249,66 +249,66 @@
 }
 
 /* ── Syntax highlighting — dark theme (VS2015), the default ──────────────────── */
-#preview .hljs-keyword,
-#preview .hljs-literal,
-#preview .hljs-symbol,
-#preview .hljs-name              { color: #569CD6; }
+#preview:where(.markdown-body) .hljs-keyword,
+#preview:where(.markdown-body) .hljs-literal,
+#preview:where(.markdown-body) .hljs-symbol,
+#preview:where(.markdown-body) .hljs-name              { color: #569CD6; }
 
-#preview .hljs-link              { color: #569CD6; text-decoration: underline; }
+#preview:where(.markdown-body) .hljs-link              { color: #569CD6; text-decoration: underline; }
 
-#preview .hljs-built_in,
-#preview .hljs-type              { color: #4EC9B0; }
+#preview:where(.markdown-body) .hljs-built_in,
+#preview:where(.markdown-body) .hljs-type              { color: #4EC9B0; }
 
-#preview .hljs-number,
-#preview .hljs-class             { color: #B8D7A3; }
+#preview:where(.markdown-body) .hljs-number,
+#preview:where(.markdown-body) .hljs-class             { color: #B8D7A3; }
 
-#preview .hljs-string,
-#preview .hljs-meta-string       { color: #D69D85; }
+#preview:where(.markdown-body) .hljs-string,
+#preview:where(.markdown-body) .hljs-meta-string       { color: #D69D85; }
 
-#preview .hljs-regexp,
-#preview .hljs-template-tag      { color: #9A5334; }
+#preview:where(.markdown-body) .hljs-regexp,
+#preview:where(.markdown-body) .hljs-template-tag      { color: #9A5334; }
 
-#preview .hljs-subst,
-#preview .hljs-function,
-#preview .hljs-title,
-#preview .hljs-params,
-#preview .hljs-formula           { color: #DCDCDC; }
+#preview:where(.markdown-body) .hljs-subst,
+#preview:where(.markdown-body) .hljs-function,
+#preview:where(.markdown-body) .hljs-title,
+#preview:where(.markdown-body) .hljs-params,
+#preview:where(.markdown-body) .hljs-formula           { color: #DCDCDC; }
 
-#preview .hljs-comment,
-#preview .hljs-quote             { color: #57A64A; font-style: italic; }
+#preview:where(.markdown-body) .hljs-comment,
+#preview:where(.markdown-body) .hljs-quote             { color: #57A64A; font-style: italic; }
 
-#preview .hljs-doctag            { color: #608B4E; }
+#preview:where(.markdown-body) .hljs-doctag            { color: #608B4E; }
 
-#preview .hljs-meta,
-#preview .hljs-meta-keyword,
-#preview .hljs-tag               { color: #9B9B9B; }
+#preview:where(.markdown-body) .hljs-meta,
+#preview:where(.markdown-body) .hljs-meta-keyword,
+#preview:where(.markdown-body) .hljs-tag               { color: #9B9B9B; }
 
-#preview .hljs-variable,
-#preview .hljs-template-variable { color: #BD63C5; }
+#preview:where(.markdown-body) .hljs-variable,
+#preview:where(.markdown-body) .hljs-template-variable { color: #BD63C5; }
 
-#preview .hljs-attr,
-#preview .hljs-attribute,
-#preview .hljs-builtin-name      { color: #9CDCFE; }
+#preview:where(.markdown-body) .hljs-attr,
+#preview:where(.markdown-body) .hljs-attribute,
+#preview:where(.markdown-body) .hljs-builtin-name      { color: #9CDCFE; }
 
-#preview .hljs-section           { color: gold; }
-#preview .hljs-emphasis          { font-style: italic; }
-#preview .hljs-strong            { font-weight: bold; }
+#preview:where(.markdown-body) .hljs-section           { color: gold; }
+#preview:where(.markdown-body) .hljs-emphasis          { font-style: italic; }
+#preview:where(.markdown-body) .hljs-strong            { font-weight: bold; }
 
-#preview .hljs-bullet,
-#preview .hljs-selector-tag,
-#preview .hljs-selector-id,
-#preview .hljs-selector-class,
-#preview .hljs-selector-attr,
-#preview .hljs-selector-pseudo   { color: #D7BA7D; }
+#preview:where(.markdown-body) .hljs-bullet,
+#preview:where(.markdown-body) .hljs-selector-tag,
+#preview:where(.markdown-body) .hljs-selector-id,
+#preview:where(.markdown-body) .hljs-selector-class,
+#preview:where(.markdown-body) .hljs-selector-attr,
+#preview:where(.markdown-body) .hljs-selector-pseudo   { color: #D7BA7D; }
 
-#preview .hljs-addition {
+#preview:where(.markdown-body) .hljs-addition {
   background-color: var(--vscode-diffEditor-insertedTextBackground, rgba(155, 185, 85, 0.2));
   color: rgb(155, 185, 85);
   display: inline-block;
   width: 100%;
 }
 
-#preview .hljs-deletion {
+#preview:where(.markdown-body) .hljs-deletion {
   background: var(--vscode-diffEditor-removedTextBackground, rgba(255, 0, 0, 0.2));
   color: rgb(255, 0, 0);
   display: inline-block;
@@ -316,47 +316,47 @@
 }
 
 /* ── Syntax highlighting — light theme (VS) overrides ────────────────────────── */
-.vscode-light #preview .hljs-function,
-.vscode-light #preview .hljs-params,
-.vscode-light #preview .hljs-number,
-.vscode-light #preview .hljs-class             { color: inherit; }
+.vscode-light #preview:where(.markdown-body) .hljs-function,
+.vscode-light #preview:where(.markdown-body) .hljs-params,
+.vscode-light #preview:where(.markdown-body) .hljs-number,
+.vscode-light #preview:where(.markdown-body) .hljs-class             { color: inherit; }
 
-.vscode-light #preview .hljs-comment,
-.vscode-light #preview .hljs-quote,
-.vscode-light #preview .hljs-number,
-.vscode-light #preview .hljs-class,
-.vscode-light #preview .hljs-variable          { color: #008000; }
+.vscode-light #preview:where(.markdown-body) .hljs-comment,
+.vscode-light #preview:where(.markdown-body) .hljs-quote,
+.vscode-light #preview:where(.markdown-body) .hljs-number,
+.vscode-light #preview:where(.markdown-body) .hljs-class,
+.vscode-light #preview:where(.markdown-body) .hljs-variable          { color: #008000; }
 
-.vscode-light #preview .hljs-keyword,
-.vscode-light #preview .hljs-selector-tag,
-.vscode-light #preview .hljs-name,
-.vscode-light #preview .hljs-tag               { color: #00f; }
+.vscode-light #preview:where(.markdown-body) .hljs-keyword,
+.vscode-light #preview:where(.markdown-body) .hljs-selector-tag,
+.vscode-light #preview:where(.markdown-body) .hljs-name,
+.vscode-light #preview:where(.markdown-body) .hljs-tag               { color: #00f; }
 
-.vscode-light #preview .hljs-built_in,
-.vscode-light #preview .hljs-builtin-name      { color: #007acc; }
+.vscode-light #preview:where(.markdown-body) .hljs-built_in,
+.vscode-light #preview:where(.markdown-body) .hljs-builtin-name      { color: #007acc; }
 
-.vscode-light #preview .hljs-string,
-.vscode-light #preview .hljs-section,
-.vscode-light #preview .hljs-attribute,
-.vscode-light #preview .hljs-literal,
-.vscode-light #preview .hljs-template-tag,
-.vscode-light #preview .hljs-template-variable,
-.vscode-light #preview .hljs-type              { color: #a31515; }
+.vscode-light #preview:where(.markdown-body) .hljs-string,
+.vscode-light #preview:where(.markdown-body) .hljs-section,
+.vscode-light #preview:where(.markdown-body) .hljs-attribute,
+.vscode-light #preview:where(.markdown-body) .hljs-literal,
+.vscode-light #preview:where(.markdown-body) .hljs-template-tag,
+.vscode-light #preview:where(.markdown-body) .hljs-template-variable,
+.vscode-light #preview:where(.markdown-body) .hljs-type              { color: #a31515; }
 
-.vscode-light #preview .hljs-subst,
-.vscode-light #preview .hljs-selector-attr,
-.vscode-light #preview .hljs-selector-pseudo,
-.vscode-light #preview .hljs-meta,
-.vscode-light #preview .hljs-meta-keyword      { color: #2b91af; }
+.vscode-light #preview:where(.markdown-body) .hljs-subst,
+.vscode-light #preview:where(.markdown-body) .hljs-selector-attr,
+.vscode-light #preview:where(.markdown-body) .hljs-selector-pseudo,
+.vscode-light #preview:where(.markdown-body) .hljs-meta,
+.vscode-light #preview:where(.markdown-body) .hljs-meta-keyword      { color: #2b91af; }
 
-.vscode-light #preview .hljs-title,
-.vscode-light #preview .hljs-doctag            { color: #808080; }
+.vscode-light #preview:where(.markdown-body) .hljs-title,
+.vscode-light #preview:where(.markdown-body) .hljs-doctag            { color: #808080; }
 
-.vscode-light #preview .hljs-attr              { color: #f00; }
+.vscode-light #preview:where(.markdown-body) .hljs-attr              { color: #f00; }
 
-.vscode-light #preview .hljs-symbol,
-.vscode-light #preview .hljs-bullet,
-.vscode-light #preview .hljs-link              { color: #00b0e8; }
+.vscode-light #preview:where(.markdown-body) .hljs-symbol,
+.vscode-light #preview:where(.markdown-body) .hljs-bullet,
+.vscode-light #preview:where(.markdown-body) .hljs-link              { color: #00b0e8; }
 
-.vscode-light #preview .hljs-emphasis          { font-style: italic; }
-.vscode-light #preview .hljs-strong            { font-weight: bold; }
+.vscode-light #preview:where(.markdown-body) .hljs-emphasis          { font-style: italic; }
+.vscode-light #preview:where(.markdown-body) .hljs-strong            { font-weight: bold; }

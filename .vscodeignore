@@ -16,3 +16,14 @@ out/**
 !out/webview/main.js
 !out/webview/styles.css
 !out/webview/vscode-preview.css
+
+.vscode/
+.github/
+docs/
+scripts/
+package-lock.json
+.gitattributes
+media/*.svg
+!media/activity.svg
+**/*.map
+*.vsix

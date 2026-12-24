@@ -23,37 +23,25 @@ import { findInStrippedSource } from './stripMarkdown.js';
 export function relocateAnchor(source: string, anchor: CommentAnchor): number {
   const { text, sourceOffset, contextBefore, contextAfter } = anchor;
 
-  console.log('[anchor] relocateAnchor called', {
-    text: text.slice(0, 80),
-    sourceOffset,
-    contextBefore: contextBefore.slice(-20),
-    contextAfter: contextAfter.slice(0, 20),
-    sourceLength: source.length,
-  });
 
   if (text.length === 0) {
-    console.log('[anchor] ORPHANED: empty anchor text');
     return -1;
   }
 
   const result = _relocateWithText(source, text, sourceOffset, contextBefore, contextAfter);
   if (result !== -1) {
-    console.log('[anchor] FOUND at offset', result);
     return result;
   }
 
   // ── Pass 4: reverse typographer and retry ────────────────────────────────
   const reversedText = _reverseTypographer(text);
   if (reversedText !== text) {
-    console.log('[anchor] Pass 4: trying typographer-reversed text', { reversedText: reversedText.slice(0, 80) });
     const r4 = _relocateWithText(source, reversedText, sourceOffset, contextBefore, contextAfter);
     if (r4 !== -1) {
-      console.log('[anchor] FOUND (pass 4 typographer) at offset', r4);
       return r4;
     }
   }
 
-  console.log('[anchor] ORPHANED: all passes failed for text', JSON.stringify(text.slice(0, 80)));
   return -1;
 }
 
@@ -71,27 +59,20 @@ function _relocateWithText(
     sourceOffset + text.length <= source.length &&
     source.slice(sourceOffset, sourceOffset + text.length) === text
   ) {
-    console.log('[anchor] Pass 1 (exact offset): HIT at', sourceOffset);
     return sourceOffset;
   }
-  console.log('[anchor] Pass 1 (exact offset): miss', {
-    sourceOffset,
-    atOffset: source.slice(sourceOffset, sourceOffset + text.length).slice(0, 40),
-  });
 
   // ── Pass 2: context string search ────────────────────────────────────────
   const fullContext = contextBefore + text + contextAfter;
   if (fullContext.length > text.length) {
     const ctxIdx = source.indexOf(fullContext);
     if (ctxIdx !== -1) {
-      console.log('[anchor] Pass 2 (full context): HIT at', ctxIdx + contextBefore.length);
       return ctxIdx + contextBefore.length;
     }
 
     if (contextBefore.length > 0) {
       const leftIdx = source.indexOf(contextBefore + text);
       if (leftIdx !== -1) {
-        console.log('[anchor] Pass 2 (left context): HIT at', leftIdx + contextBefore.length);
         return leftIdx + contextBefore.length;
       }
     }
@@ -99,11 +80,9 @@ function _relocateWithText(
     if (contextAfter.length > 0) {
       const rightIdx = source.indexOf(text + contextAfter);
       if (rightIdx !== -1) {
-        console.log('[anchor] Pass 2 (right context): HIT at', rightIdx);
         return rightIdx;
       }
     }
-    console.log('[anchor] Pass 2 (context search): miss');
   }
 
   // ── Pass 3: overlap scoring ───────────────────────────────────────────────
@@ -124,7 +103,6 @@ function _relocateWithText(
       _suffixOverlap(actualBefore, contextBefore) +
       _prefixOverlap(actualAfter, contextAfter);
 
-    console.log('[anchor] Pass 3 candidate at', idx, { score, actualBefore: actualBefore.slice(-20), actualAfter: actualAfter.slice(0, 20) });
 
     if (score > bestScore) {
       bestScore = score;
@@ -134,7 +112,6 @@ function _relocateWithText(
     searchFrom = idx + 1;
   }
 
-  console.log('[anchor] Pass 3 (overlap scoring): occurrences found =', occurrenceCount, 'bestScore =', bestScore, 'bestOffset =', bestOffset);
 
   if (bestScore > 0 || (bestOffset !== -1 && bestScore === 0)) return bestOffset;
 
@@ -151,7 +128,6 @@ function _relocateWithText(
       found.offset + found.sourceText.length + 40,
     );
     const score = _suffixOverlap(actualBefore, contextBefore) + _prefixOverlap(actualAfter, contextAfter);
-    console.log('[anchor] Pass 5 (stripped fuzzy) candidate at', found.offset, { sourceText: found.sourceText.slice(0, 40), score });
     if (score > bestScore) {
       bestScore = score;
       bestOffset = found.offset;
@@ -159,7 +135,6 @@ function _relocateWithText(
     sn++;
   }
 
-  console.log('[anchor] Pass 5 (stripped fuzzy): sn =', sn, 'bestScore =', bestScore, 'bestOffset =', bestOffset);
 
   return bestScore >= 0 && bestOffset !== -1 ? bestOffset : -1;
 }
@@ -211,4 +186,41 @@ function _prefixOverlap(a: string, b: string): number {
     }
   }
   return score;
+}
+
+/**
+ * when `relocateAnchor` fails because the anchored passage was
+ * rewritten, estimate where the comment belongs. Short windows of the anchor
+ * text and of its stored context vote for the source line they still occur
+ * in; the line with the most votes wins. Without votes it returns the stored
+ * offset, or -1 when `useStored` is false or the source is empty.
+ */
+export function approximateAnchor(source: string, anchor: CommentAnchor, useStored = true): number {
+  if (source.length === 0) return -1;
+  const W = 8;
+  const stored = Math.min(Math.max(anchor.sourceOffset, 0), source.length - 1);
+  const votes = new Map<number, number>();
+  const parts: Array<[string, number]> = [
+    [anchor.text, 2], [anchor.contextBefore, 1], [anchor.contextAfter, 1],
+  ];
+  for (const [part, weight] of parts) {
+    for (let i = 0; i + W <= part.length; i++) {
+      const w = part.slice(i, i + W);
+      if (w.trim().length < W - 2 || w.includes('\n')) continue;
+      const pos = source.indexOf(w);
+      if (pos === -1 || source.indexOf(w, pos + 1) !== -1) continue;
+      const lineStart = source.lastIndexOf('\n', pos - 1) + 1;
+      votes.set(lineStart, (votes.get(lineStart) ?? 0) + weight);
+    }
+  }
+  let best = -1;
+  let bestScore = 0;
+  for (const [lineStart, score] of votes) {
+    if (score > bestScore ||
+        (score === bestScore && Math.abs(lineStart - stored) < Math.abs(best - stored))) {
+      best = lineStart;
+      bestScore = score;
+    }
+  }
+  return best !== -1 ? best : useStored ? stored : -1;
 }

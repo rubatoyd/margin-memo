@@ -1,0 +1,22 @@
+{
+  "displayName": "Margin Memo: Markdown and Marp review",
+  "description": "Write memos in the margin of Markdown documents and Marp slides, edit in the preview, and accept or decline changes an AI agent makes to your files.",
+  "untrusted": "Margin Memo edits files in the folder, so it needs a trusted workspace.",
+  "virtual": "Margin Memo reads and writes files on disk.",
+  "view.files": "Markdown Files",
+  "view.history": "Copied Memos",
+  "cmd.openPreview": "Open Preview",
+  "cmd.openPreviewToSide": "Open Preview to the Side",
+  "cmd.copyAndSave": "Copy All Memos",
+  "cmd.deleteAllComments": "Delete All Memos",
+  "cmd.deleteRevision": "Delete This Copy",
+  "cmd.copyFileComments": "Copy This File's Memos",
+  "cmd.deleteFileComments": "Delete This File's Memos",
+  "cmd.acceptAllChanges": "Accept All Changes in This File",
+  "cmd.acceptAllChangesInAllFiles": "Accept All Changes in All Files",
+  "cfg.autoSave": "Save edits made in the preview to the file shortly after you stop typing. When off, press Ctrl+S to save.",
+  "cfg.autoSaveDelay": "How long to wait after the last keystroke before saving, in milliseconds.",
+  "cfg.review": "When a file is changed outside the preview, for example by an AI agent, mark the changed words and let you accept or decline each change.",
+  "cfg.hide": "Hide memo files (`.name.md.comments.json`) and the `CommentRevisions` folder in the Explorer. Applied to the workspace `files.exclude` setting when the first memo is saved.",
+  "cfg.gitignore": "In a git repository, add memo files and the `CommentRevisions` folder to `.gitignore` when the first memo is saved."
+}

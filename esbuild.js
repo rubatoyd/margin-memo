@@ -4,13 +4,16 @@ const fs = require('fs');
 const path = require('path');
 
 const watch = process.argv.includes('--watch');
+const production = process.argv.includes('--production');
 
 /** @type {import('esbuild').BuildOptions} */
 const extensionConfig = {
   entryPoints: ['src/host/extension.ts'],
   outfile: 'out/extension.js',
   bundle: true,
-  sourcemap: true,
+  sourcemap: !production,
+  minify: production,
+  metafile: true,
   external: ['vscode'],
   format: 'cjs',
   platform: 'node',
@@ -21,10 +24,37 @@ const webviewConfig = {
   entryPoints: ['src/webview/main.ts'],
   outfile: 'out/webview/main.js',
   bundle: true,
-  sourcemap: true,
+  sourcemap: !production,
+  minify: production,
+  metafile: true,
   format: 'iife',
   platform: 'browser',
 };
+
+/**
+ * The bundle contains other people's code: list every package that went in, with
+ * its license text. Fails when a license is missing.
+ * @param {string[]} inputs
+ */
+function writeNotices(inputs) {
+  const dirs = new Set();
+  for (const f of inputs) {
+    const m = /^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(f.replace(/\\/g, '/'));
+    if (m) dirs.add(m[1]);
+  }
+  const seen = new Map();
+  for (const dir of dirs) {
+    const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+    const files = fs.readdirSync(dir).filter((n) => /^(licen[sc]e|notice|copying)/i.test(n));
+    if (files.length === 0) throw new Error(`No license file in ${dir}`);
+    const text = files.map((n) => fs.readFileSync(path.join(dir, n), 'utf8').replace(/\r\n/g, '\n').trim()).join('\n\n');
+    seen.set(`${pkg.name}@${pkg.version}`, `${pkg.name} ${pkg.version} (${pkg.license})\n\n${text}`);
+  }
+  const body = [...seen.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, v]) => v);
+  fs.writeFileSync('ThirdPartyNotices.txt',
+    `Margin Memo includes the following third-party software.\n\n${['', ...body].join(`\n\n${'='.repeat(78)}\n\n`).trimStart()}\n`);
+  console.log(`[esbuild] ThirdPartyNotices.txt: ${seen.size} packages`);
+}
 
 async function main() {
   // Always copy CSS to out/webview/
@@ -43,10 +73,11 @@ async function main() {
     await Promise.all([ctx1.watch(), ctx2.watch()]);
     console.log('[esbuild] Watching for changes...');
   } else {
-    await Promise.all([
+    const built = await Promise.all([
       esbuild.build(extensionConfig),
       esbuild.build(webviewConfig),
     ]);
+    if (production) writeNotices(built.flatMap((r) => Object.keys(r.metafile?.inputs ?? {})));
     console.log('[esbuild] Build complete');
   }
 }

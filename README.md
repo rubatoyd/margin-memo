@@ -1,139 +1,98 @@
-# Comment — Inline Comments for Markdown
+# Margin Memo
 
-Leave Google Docs-style inline comments on `.md` files, directly in VS Code.
+Write memos in the margin of Markdown documents and [Marp](https://marp.app) slides, edit the text right in the preview, and accept or decline each change an AI agent makes to your files.
 
-Highlight any text, type your note, and it sticks to that passage — without touching the document itself. When you’re done annotating, copy all your comments as a structured AI prompt and paste into your coding agent to get a revised draft back.
+[한국어 설명](#한국어)
 
----
+## What it does
 
-## Install
+- **Memos in the margin.** Select text, press `Tab`, and type. The memo stays beside the passage, even after the text around it changes. Your document is not touched: memos live in a hidden file next to it.
+- **Editing in the preview.** Click and type. Headings, lists, tables, links and pictures are in the toolbar. Only the paragraphs you change are written to the file, about a second after you stop typing.
+- **Marp slides as slides.** A file with `marp: true` opens as finished slides, with your own theme. Memos work on slides too. Switch to **Text** to edit.
+- **Review of outside changes.** When an AI agent, or any other program, changes an open file, the changed words are marked. Accept or decline them one at a time, all at once, or across all files.
+- **Memos for your AI agent.** Copy the memos of one file or all files as a single prompt, with the line number and heading for each memo.
 
-Works with VS Code, Cursor, Kiro, Windsurf, and any other VS Code-based IDE. sds
+## Start
 
-**Option 1 — Terminal:**
+1. Right-click a `.md` file and choose **Open Preview to the Side**, or pick a file in the Margin Memo side bar.
+2. Select some text. Press `Tab` to write a memo, or just type to replace the text.
+3. When you are done, choose **Copy All Memos** in the side bar and paste the result into your agent.
 
-VS Code
+To open every Markdown file this way, add this to your settings:
 
-```bash
-curl -L https://github.com/erayalan/comment/releases/download/v0.1.0/comment-0.1.0.vsix -o /tmp/comment.vsix && code --install-extension /tmp/comment.vsix
+```json
+"workbench.editorAssociations": { "*.md": "marginMemo.preview" }
 ```
 
-Cursor
+## Keys
 
-```bash
-curl -L https://github.com/erayalan/comment/releases/download/v0.1.0/comment-0.1.0.vsix -o /tmp/comment.vsix && cursor --install-extension /tmp/comment.vsix
+| Key | What it does |
+| --- | --- |
+| `Tab` or `Ctrl+Alt+M` with text selected | Write a memo |
+| `Ctrl+S` | Save now |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo, including a declined change |
+| `Ctrl+F` / `Ctrl+H` | Find / replace |
+| `Ctrl+click` on a paragraph | Open that line in the source file |
+
+## Settings
+
+| Setting | Default | |
+| --- | --- | --- |
+| `marginMemo.autoSave` | on | Save preview edits shortly after you stop typing |
+| `marginMemo.autoSaveDelay` | 1000 | Wait before saving, in milliseconds |
+| `marginMemo.reviewExternalChanges` | on | Mark changes made outside the preview |
+| `marginMemo.hideDataFiles` | on | Hide memo files in the Explorer |
+| `marginMemo.addToGitignore` | on | Add memo files to `.gitignore` in a git repository |
+
+Slides use the themes listed in `markdown.marp.themes` (the setting of the Marp extension) or a file `themes/<name>.css` in a folder above the deck.
+
+## Files it writes
+
+- `.<name>.md.comments.json` beside each document: its memos. If you rename or move the document, rename or move this file as well.
+- `CommentRevisions/` in the workspace: a copy of each prompt you copied.
+- When the first memo is saved, these are hidden in the Explorer and, in a git repository, added to `.gitignore`. Turn this off with the two settings above.
+
+Margin Memo sends nothing anywhere. A slide theme that refers to web fonts or pictures loads them from the web.
+
+## Limits
+
+- Footnote lists, inline footnotes and raw HTML cannot be edited in the preview. Use **Source** to open the file.
+- Slides are read-only in the slide view.
+- Works on files on disk, in a trusted workspace.
+
+## Credits
+
+Based on [Comment](https://github.com/erayalan/comment) by erayalan (MIT). Memos made with it open in Margin Memo. Slides are drawn with [Marp Core](https://github.com/marp-team/marp-core). See `ThirdPartyNotices.txt` for all included software. Margin Memo is not affiliated with Marp.
+
+---
+
+# 한국어
+
+마크다운 문서와 [Marp](https://marp.app) 슬라이드의 여백에 메모를 달고, 미리보기에서 바로 고치고, AI 에이전트가 고친 곳을 하나씩 수락하거나 거절하는 확장입니다. VS Code를 한국어로 쓰면 화면도 한국어로 나옵니다.
+
+## 기능
+
+- **여백 메모**: 글을 선택하고 `Tab`을 누른 뒤 입력합니다. 주변 글이 바뀌어도 메모는 그 구절 옆에 남습니다. 메모는 문서가 아니라 옆의 숨김 파일에 저장됩니다.
+- **미리보기에서 고치기**: 눌러서 바로 입력합니다. 제목, 목록, 표, 링크, 그림은 도구 모음에 있습니다. 입력이 멈추고 1초쯤 뒤에 고친 문단만 파일에 저장됩니다.
+- **Marp 슬라이드**: `marp: true`가 있는 파일은 테마가 적용된 슬라이드로 열립니다. 슬라이드에도 메모를 달 수 있습니다. 고칠 때는 **글**로 바꿉니다.
+- **바깥에서 고친 곳 검토**: AI 에이전트나 다른 프로그램이 열린 파일을 고치면 바뀐 낱말을 표시합니다. 하나씩, 한꺼번에, 또는 모든 파일에서 수락하거나 거절합니다.
+- **메모 전달**: 한 파일이나 모든 파일의 메모를 줄 번호, 제목과 함께 하나의 요청문으로 복사합니다.
+
+## 시작하기
+
+1. `.md` 파일을 마우스 오른쪽 단추로 누르고 **옆에 미리보기 열기**를 고르거나, Margin Memo 사이드바에서 파일을 고릅니다.
+2. 글을 선택합니다. `Tab`을 누르면 메모를 쓰고, 그냥 입력하면 글이 바뀝니다.
+3. 다 달았으면 사이드바의 **메모 모두 복사**를 누르고 AI 에이전트에 붙여 넣습니다.
+
+마크다운 파일을 늘 이 화면으로 열려면 설정에 다음을 넣습니다.
+
+```json
+"workbench.editorAssociations": { "*.md": "marginMemo.preview" }
 ```
 
-Windsurf
+## 알아 둘 점
 
-```bash
-curl -L https://github.com/erayalan/comment/releases/download/v0.1.0/comment-0.1.0.vsix -o /tmp/comment.vsix && windsurf --install-extension /tmp/comment.vsix
-```
-
-Kiro
-
-```bash
-curl -L https://github.com/erayalan/comment/releases/download/v0.1.0/comment-0.1.0.vsix -o /tmp/comment.vsix && kiro --install-extension /tmp/comment.vsix
-```
-
-**Option 2 — UI:**
-
-1. Download `comment-0.1.0.vsix`
-2. Open your IDE
-3. Press `Cmd+Shift+P` (Mac) or `Ctrl+Shift+P` (Windows/Linux)
-4. Type **“Extensions: Install from VSIX…”** and select it
-5. Navigate to the downloaded `.vsix` file and open it
-
----
-
-## Features
-
-### Highlight text → type a comment
-
-Select any text in the preview. A cursor appears in the right gutter — start typing immediately. Click away to save.
-
-### Nothing touches your `.md` files
-
-Comments are stored in a hidden sidecar file (`.filename.comments.json`) next to each markdown file. Your document is never modified.
-
-### Copy & Save for AI review
-
-Click **Copy & Save Comments** to assemble all your annotations into a structured prompt. It’s copied to your clipboard and saved as a versioned revision file (`CommentRevisions/Revision-R1.md`, `R2`, …). Paste into any AI — no setup required.
-
-### Revision history
-
-Every “Copy & Save” creates a permanent snapshot in the **Revision History** sidebar panel. Delete individual revisions when you no longer need them.
-
-### Delete all comments
-
-Start a fresh annotation cycle with one click. A confirmation dialog protects you from accidental deletion.
-
----
-
-## How to Use
-
-1. Open a workspace containing `.md` files
-2. Click the **Comment** icon in the Activity Bar
-3. Click any `.md` file in the **Markdown Files** tree to open the preview
-4. **Drag** to highlight text — a cursor appears in the right gutter
-5. Type your comment and click anywhere else to save
-6. Repeat across as many files as you like
-7. Click **Copy & Save Comments** (toolbar icon in the sidebar)
-8. Paste the clipboard into your AI tool of choice
-
----
-
-## Comment Storage
-
-Comments are stored as sidecar JSON files:
-
-```
-your-project/
-├── notes.md
-├── .notes.md.comments.json   ← comments for notes.md (auto-created)
-└── CommentRevisions/
-    ├── Revision-R1.md
-    └── Revision-R2.md
-```
-
-Sidecar files can be committed to version control to share annotations with teammates. The `CommentRevisions/` folder is hidden from the VS Code Explorer but tracked by Git.
-
----
-
-## Team Collaboration
-
-For real-time collaborative annotation, use [VS Code Live Share](https://marketplace.visualstudio.com/items?itemName=MS-vsliveshare.vsliveshare):
-
-1. The **host** opens the workspace and starts a Live Share session
-2. **Guests** join via the shared link — no extra setup needed
-3. Any participant can open the Comment preview panel and leave comments
-4. Comments are written to the host’s sidecar files and are immediately visible to all participants in the session
-
-This requires one team member to be the active host. For async workflows (no live session), commit the `.comments.json` sidecar files to Git so teammates can pull and see each other’s annotations.
-
----
-
-## Requirements
-
-- VS Code 1.74.0 or higher
-- A local workspace folder (remote workspaces not supported in this version)
-
----
-
-## Extension Settings
-
-This extension does not add any settings. The `CommentRevisions/` folder is automatically hidden from the Explorer on activation.
-
----
-
-## Known Limitations
-
-- Comments are plain text only (no markdown formatting inside comments)
-- If a `.md` file is renamed, existing comments are not migrated automatically
-- Real-time collaboration requires VS Code Live Share (see [Team Collaboration](#team-collaboration))
-
----
-
-## License
-
-[MIT](LICENSE)
+- 문서의 이름을 바꾸거나 옮기면 옆의 `.이름.md.comments.json`도 함께 바꾸거나 옮겨야 메모가 따라갑니다.
+- 각주 목록, 본문 속 각주, HTML로 쓴 부분은 미리보기에서 고칠 수 없습니다. **원고** 단추로 파일을 열어 고칩니다.
+- 첫 메모를 저장할 때 메모 파일을 탐색기에서 숨기고, git 저장소이면 `.gitignore`에 넣습니다. 설정 `marginMemo.hideDataFiles`와 `marginMemo.addToGitignore`로 끌 수 있습니다.
+- 확장이 문서 내용을 외부로 보내지 않습니다. 슬라이드 테마가 웹 글꼴이나 웹 그림을 쓰면 그 파일은 인터넷에서 불러옵니다.

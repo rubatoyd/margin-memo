@@ -1,13 +1,9 @@
 {
-  "name": "comment",
-  "displayName": "Comment",
-  "description": "Inline comments for markdown files",
-  "version": "0.1.0",
-  "publisher": "erayalan",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/erayalan/comment"
-  },
+  "name": "margin-memo",
+  "displayName": "%displayName%",
+  "description": "%description%",
+  "version": "1.0.0",
+  "publisher": "local",
   "engines": {
     "vscode": "^1.74.0"
   },
@@ -16,98 +12,217 @@
     "Other"
   ],
   "activationEvents": [
-    "onView:comment-file-tree",
-    "onView:comment-revisions-tree",
-    "onLanguage:markdown",
-    "onCommand:comment.copyAndSave",
-    "onCommand:comment.deleteAllComments"
+    "onLanguage:markdown"
   ],
   "main": "./out/extension.js",
   "contributes": {
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "comment",
-          "title": "Comment",
-          "icon": "media/comment.svg"
+          "id": "margin-memo",
+          "title": "Margin Memo",
+          "icon": "media/activity.svg"
         }
       ]
     },
     "views": {
-      "comment": [
+      "margin-memo": [
         {
-          "id": "comment-file-tree",
-          "name": "Markdown Files",
+          "id": "marginMemo.files",
+          "name": "%view.files%",
           "when": "workspaceFolderCount > 0"
         },
         {
-          "id": "comment-revisions-tree",
-          "name": "Revision History",
+          "id": "marginMemo.history",
+          "name": "%view.history%",
           "when": "workspaceFolderCount > 0"
         }
       ]
     },
     "commands": [
       {
-        "command": "comment.openPreview",
-        "title": "Comment: Open Preview"
+        "command": "marginMemo.openPreview",
+        "title": "%cmd.openPreview%",
+        "category": "Margin Memo"
       },
       {
-        "command": "comment.copyAndSave",
-        "title": "Copy & Save Comments",
-        "icon": "$(copy)"
+        "command": "marginMemo.openPreviewToSide",
+        "title": "%cmd.openPreviewToSide%",
+        "icon": "$(comment-discussion)",
+        "category": "Margin Memo"
       },
       {
-        "command": "comment.deleteAllComments",
-        "title": "Delete All Comments",
-        "icon": "$(trash)"
+        "command": "marginMemo.copyAndSave",
+        "title": "%cmd.copyAndSave%",
+        "icon": "$(copy)",
+        "category": "Margin Memo"
       },
       {
-        "command": "comment.deleteRevision",
-        "title": "Delete Revision",
-        "icon": "$(trash)"
+        "command": "marginMemo.deleteAllComments",
+        "title": "%cmd.deleteAllComments%",
+        "icon": "$(trash)",
+        "category": "Margin Memo"
       },
       {
-        "command": "comment.copyFileComments",
-        "title": "Copy File Comments",
-        "icon": "$(copy)"
+        "command": "marginMemo.deleteRevision",
+        "title": "%cmd.deleteRevision%",
+        "icon": "$(trash)",
+        "category": "Margin Memo"
       },
       {
-        "command": "comment.deleteFileComments",
-        "title": "Delete File Comments",
-        "icon": "$(trash)"
+        "command": "marginMemo.copyFileComments",
+        "title": "%cmd.copyFileComments%",
+        "icon": "$(copy)",
+        "category": "Margin Memo"
+      },
+      {
+        "command": "marginMemo.deleteFileComments",
+        "title": "%cmd.deleteFileComments%",
+        "icon": "$(trash)",
+        "category": "Margin Memo"
+      },
+      {
+        "command": "marginMemo.acceptAllChanges",
+        "title": "%cmd.acceptAllChanges%",
+        "category": "Margin Memo"
+      },
+      {
+        "command": "marginMemo.acceptAllChangesInAllFiles",
+        "title": "%cmd.acceptAllChangesInAllFiles%",
+        "icon": "$(check-all)",
+        "category": "Margin Memo"
       }
     ],
     "menus": {
       "view/item/context": [
         {
-          "command": "comment.deleteRevision",
-          "when": "view == comment-revisions-tree && viewItem == revisionItem",
+          "command": "marginMemo.deleteRevision",
+          "when": "view == marginMemo.history && viewItem == revisionItem",
           "group": "inline"
         },
         {
-          "command": "comment.copyFileComments",
-          "when": "view == comment-file-tree && viewItem == markdownFile",
+          "command": "marginMemo.copyFileComments",
+          "when": "view == marginMemo.files && viewItem == markdownFile",
           "group": "inline@1"
         },
         {
-          "command": "comment.deleteFileComments",
-          "when": "view == comment-file-tree && viewItem == markdownFile",
+          "command": "marginMemo.deleteFileComments",
+          "when": "view == marginMemo.files && viewItem == markdownFile",
           "group": "inline@2"
         }
       ],
       "view/title": [
         {
-          "command": "comment.copyAndSave",
-          "when": "view == comment-file-tree",
+          "command": "marginMemo.copyAndSave",
+          "when": "view == marginMemo.files",
           "group": "navigation@1"
         },
         {
-          "command": "comment.deleteAllComments",
-          "when": "view == comment-file-tree",
+          "command": "marginMemo.deleteAllComments",
+          "when": "view == marginMemo.files",
           "group": "navigation@2"
+        },
+        {
+          "command": "marginMemo.acceptAllChangesInAllFiles",
+          "when": "view == marginMemo.files",
+          "group": "navigation@3"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "marginMemo.openPreviewToSide",
+          "when": "resourceLangId == markdown",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "marginMemo.openPreviewToSide",
+          "when": "resourceLangId == markdown",
+          "group": "navigation"
+        }
+      ],
+      "editor/title/context": [
+        {
+          "command": "marginMemo.openPreviewToSide",
+          "when": "resourceLangId == markdown",
+          "group": "1_open"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "marginMemo.deleteRevision",
+          "when": "false"
+        },
+        {
+          "command": "marginMemo.copyFileComments",
+          "when": "false"
+        },
+        {
+          "command": "marginMemo.deleteFileComments",
+          "when": "false"
+        },
+        {
+          "command": "marginMemo.openPreview",
+          "when": "editorLangId == markdown || activeCustomEditorId == marginMemo.preview"
+        },
+        {
+          "command": "marginMemo.openPreviewToSide",
+          "when": "editorLangId == markdown || activeCustomEditorId == marginMemo.preview"
+        },
+        {
+          "command": "marginMemo.acceptAllChanges",
+          "when": "editorLangId == markdown || activeCustomEditorId == marginMemo.preview"
         }
       ]
+    },
+    "customEditors": [
+      {
+        "viewType": "marginMemo.preview",
+        "displayName": "Margin Memo",
+        "selector": [
+          {
+            "filenamePattern": "*.md"
+          },
+          {
+            "filenamePattern": "*.markdown"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
+    "configuration": {
+      "title": "Margin Memo",
+      "properties": {
+        "marginMemo.autoSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.autoSave%"
+        },
+        "marginMemo.autoSaveDelay": {
+          "type": "number",
+          "default": 1000,
+          "minimum": 300,
+          "description": "%cfg.autoSaveDelay%"
+        },
+        "marginMemo.reviewExternalChanges": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.review%"
+        },
+        "marginMemo.hideDataFiles": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "%cfg.hide%"
+        },
+        "marginMemo.addToGitignore": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "%cfg.gitignore%"
+        }
+      }
     }
   },
   "scripts": {
@@ -117,14 +232,18 @@
     "test:integration": "tsc -p tsconfig.test.json && node out/tests/integration/runTest.js",
     "test": "npm run test:unit && npm run test:integration",
     "lint": "eslint src --ext ts",
-    "package": "vsce package",
-    "publish": "vsce publish"
+    "package": "vsce package --no-dependencies",
+    "publish": "vsce publish --no-dependencies",
+    "vscode:prepublish": "node esbuild.js --production"
   },
   "dependencies": {
     "highlight.js": "^11.11.1",
     "markdown-it": "^14.0.0",
     "node-html-parser": "^6.0.0",
-    "uuid": "^9.0.0"
+    "uuid": "^9.0.0",
+    "markdown-it-footnote": "^4.1.0",
+    "@marp-team/marp-core": "^4.4.0",
+    "@marp-team/marpit": "^3.2.3"
   },
   "devDependencies": {
     "@types/markdown-it": "^14.0.0",
@@ -141,5 +260,31 @@
     "mocha": "^10.0.0",
     "ts-node": "^10.0.0",
     "typescript": "^5.0.0"
+  },
+  "license": "MIT",
+  "keywords": [
+    "markdown",
+    "marp",
+    "comments",
+    "review",
+    "memo",
+    "annotation",
+    "preview",
+    "slides",
+    "ai",
+    "korean"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "%untrusted%"
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "%virtual%"
+    }
   }
 }

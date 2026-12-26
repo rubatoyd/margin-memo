@@ -13,6 +13,7 @@ import { tr } from '../core/l10n.js';
 import { clearSidecar, getSidecarPath, readSidecar } from '../core/sidecar.js';
 import { prepareWorkspace } from './gitignore.js';
 import { CommentPreviewPanel } from './previewPanel.js';
+import { isHtmlFile } from './htmlPanel.js';
 import { pagedView } from './wordPanel.js';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -25,6 +26,7 @@ function mdFilenameFromSidecar(sidecarFsPath: string): string {
 
 /** markdown text for location info in the prompt; undefined if unreadable. */
 function readSourceIfAny(mdFsPath: string): string | undefined {
+  if (isHtmlFile(mdFsPath)) return undefined;   // its lines say little, and the memos are placed by the shown text
   try {
     return fs.readFileSync(mdFsPath, 'utf8');
   } catch {
@@ -32,9 +34,9 @@ function readSourceIfAny(mdFsPath: string): string | undefined {
   }
 }
 
-/** Memo files of Markdown documents. Memos of the other kinds are their readers' own, not a request to an agent. */
+/** Memo files of Markdown and HTML documents. Memos of the other kinds are their readers' own, not a request to an agent. */
 async function markdownSidecars(): Promise<vscode.Uri[]> {
-  return (await vscode.workspace.findFiles('**/.*.comments.json', null)).filter((u) => !pagedView(mdFilenameFromSidecar(u.fsPath)));
+  return (await vscode.workspace.findFiles('**/.*.comments.json', null)).filter((u) => { const f = mdFilenameFromSidecar(u.fsPath); return isHtmlFile(f) || !pagedView(f); });
 }
 
 const preamble = (): string | undefined => vscode.workspace.getConfiguration('marginMemo').get<string>('copyPrompt');
@@ -117,7 +119,8 @@ export async function deleteRevision(item: { filePath: string }): Promise<void> 
 
 // ── marginMemo.copyFileComments ──────────────────────────────────────────────────
 
-export async function copyFileComments(item: { resourceUri: vscode.Uri }): Promise<void> {
+/** `also`: another file whose memos go along. */
+export async function copyFileComments(item: { resourceUri: vscode.Uri; also?: vscode.Uri }): Promise<void> {
   const workspaceFolders = vscode.workspace.workspaceFolders;
   if (!workspaceFolders || workspaceFolders.length === 0) {
     vscode.window.showInformationMessage(tr('Open a folder first.', '먼저 폴더를 여세요.'));
@@ -126,21 +129,18 @@ export async function copyFileComments(item: { resourceUri: vscode.Uri }): Promi
 
   const workspaceRoot = workspaceFolders[0].uri.fsPath;
   const mdFilePath = item.resourceUri.fsPath;
-  const sidecarPath = getSidecarPath(mdFilePath);
-  const sidecar = await readSidecar(sidecarPath);
+  const files = [];
+  for (const file of [mdFilePath, item.also?.fsPath]) {
+    const comments = file ? (await readSidecar(getSidecarPath(file))).comments : [];
+    if (file && comments.length) files.push({ filename: path.basename(file), comments, source: readSourceIfAny(file) });
+  }
 
-  if (sidecar.comments.length === 0) {
+  if (files.length === 0) {
     vscode.window.showInformationMessage(tr('There are no memos in this file.', '이 파일에 메모가 없습니다.'));
     return;
   }
 
-  const prompt = assembleReviewPrompt([
-    {
-      filename: path.basename(mdFilePath),
-      comments: sidecar.comments,
-      source: readSourceIfAny(mdFilePath),
-    },
-  ], preamble());
+  const prompt = assembleReviewPrompt(files, preamble());
 
   const revisionsDir = path.join(workspaceRoot, 'CommentRevisions');
   let revisionPath: string;

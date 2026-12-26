@@ -10,7 +10,8 @@ import { fixFonts, splitBold } from '../core/fixFonts.js';
 import { withoutHwpxMemos } from '../core/hwpxMemos.js';
 import { tr } from '../core/l10n.js';
 
-const KEEP = 30;          // laid-out documents kept on disk
+const KEEP = 60;          // laid-out documents kept on disk
+const EACH = 3;           // and of one file, which may be made again and again
 const TIMEOUT = 120000;
 const VERSION = '3';      // raise when the export changes
 let _queue: Promise<unknown> = Promise.resolve();
@@ -55,14 +56,25 @@ function _export(script: string, app: string, input: string, output: string): { 
 
 const _late = (app: string): string => tr(`${app} did not finish in time. The document may ask a question when it is opened: try opening it in ${app}.`, `${app}이(가) 제때 조판을 마치지 못했습니다. 여는 동안 물음 창이 뜨는 문서일 수 있으니 ${app}에서 직접 열어 보세요.`);
 
+/** Notes that `key` is the layout of `file`, and drops the older ones of that file. */
+export function noteLayout(dir: string, file: string, key: string): void {
+  const list = path.join(dir, `${crypto.createHash('sha1').update(path.resolve(file).toLowerCase()).digest('hex')}.of`);
+  let had: string[] = [];
+  try { had = fs.readFileSync(list, 'utf8').split('\n').filter((k) => /^[0-9a-f]{40}$/.test(k)); } catch { /* the first time */ }
+  if (had[0] === key) return;
+  const all = [key, ...had.filter((k) => k !== key)];
+  fs.writeFileSync(list, all.slice(0, EACH).join('\n'));
+  for (const k of all.slice(EACH)) { try { fs.unlinkSync(path.join(dir, `${k}.pdf`)); } catch { /* gone, or in use */ } }
+}
+
 function _prune(dir: string): void {
   const files = fs.readdirSync(dir).filter((f) => /^[0-9a-f]{40}\.pdf$/.test(f))
     .map((f) => ({ f: path.join(dir, f), t: fs.statSync(path.join(dir, f)).mtimeMs }))
     .sort((a, b) => b.t - a.t);
   for (const { f } of files.slice(KEEP)) { try { fs.unlinkSync(f); } catch { /* in use */ } }
-  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.same'))) {
+  for (const f of fs.readdirSync(dir).filter((n) => /\.(same|of)$/.test(n))) {
     const p = path.join(dir, f);
-    try { if (!fs.existsSync(path.join(dir, `${fs.readFileSync(p, 'utf8')}.pdf`))) fs.unlinkSync(p); } catch { /* in use */ }
+    try { if (!fs.readFileSync(p, 'utf8').split('\n').some((k) => fs.existsSync(path.join(dir, `${k}.pdf`)))) fs.unlinkSync(p); } catch { /* in use */ }
   }
 }
 
@@ -93,7 +105,7 @@ export async function officeToPdf(file: string, cacheDir: string, scriptDir: str
   let ended: Promise<void> = Promise.resolve();
   const job = _queue.then(async () => {
     fs.mkdirSync(cacheDir, { recursive: true });
-    if (fs.existsSync(out)) { const now = new Date(); fs.utimesSync(out, now, now); return out; }
+    if (fs.existsSync(out)) { const now = new Date(); fs.utimesSync(out, now, now); noteLayout(cacheDir, file, key); return out; }
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'margin-memo-'));
     try {
       const src = path.join(tmp, `in${ext}`);
@@ -112,6 +124,7 @@ export async function officeToPdf(file: string, cacheDir: string, scriptDir: str
       } catch (e) { console.warn('[margin-memo] fonts left as they are:', e); }
       fs.writeFileSync(`${out}.tmp`, bytes);
       fs.renameSync(`${out}.tmp`, out);
+      noteLayout(cacheDir, file, key);
       _prune(cacheDir);
       return out;
     } finally {

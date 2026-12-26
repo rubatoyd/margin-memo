@@ -3,6 +3,7 @@ import { copyAndSave, copyFileComments, deleteAllComments, deleteFileComments, d
 import { MarkdownFileTree } from './fileTree.js';
 import { RevisionTreeProvider } from './revisionsTree.js';
 import { CommentPreviewPanel } from './previewPanel.js';
+import { HtmlPanel } from './htmlPanel.js';
 import { WordPanel, pagedView } from './wordPanel.js';
 import { setLanguage, tr } from '../core/l10n.js';
 
@@ -91,7 +92,7 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   // PDF files, and Word and Hangul documents laid out by the installed programs.
-  context.subscriptions.push(WordPanel.register(context));
+  context.subscriptions.push(WordPanel.register(context), HtmlPanel.register(context));
 
   // marginMemo.copyAndSave — assemble prompt from all commented files, copy + save (US3)
   context.subscriptions.push(

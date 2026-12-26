@@ -15,6 +15,7 @@ import { memoWidth } from '../core/memoWidth.js';
 import { getSidecarPath, readSidecar, writeSidecar } from '../core/sidecar.js';
 import { prepareWorkspace } from './gitignore.js';
 import { backup, editMemos, holdsMemos, memosIn, step, whyNot, type Step } from './memoFile.js';
+import { layAhead } from './layAhead.js';
 import { keepLayout, officeToPdf } from './wordConvert.js';
 
 export const WORD_VIEW = 'marginMemo.word';
@@ -32,7 +33,7 @@ export const isWordFile = (p: string): boolean => /\.(docx|docm|doc|rtf)$/i.test
 export const isHwpFile = (p: string): boolean => /\.hwpx?$/i.test(p);
 export const isPdfFile = (p: string): boolean => /\.pdf$/i.test(p);
 /** The editor for a file shown page by page; undefined for Markdown. */
-export const pagedView = (p: string): string | undefined => (isPdfFile(p) ? PDF_VIEW : isWordFile(p) ? WORD_VIEW : isHwpFile(p) ? HWP_VIEW : undefined);
+export const pagedView = (p: string): string | undefined => (/\.html?$/i.test(p) ? 'marginMemo.html' : isPdfFile(p) ? PDF_VIEW : isWordFile(p) ? WORD_VIEW : isHwpFile(p) ? HWP_VIEW : undefined);
 
 const stamp = (s: fs.Stats): string => `${s.mtimeMs}-${s.size}`;
 
@@ -67,7 +68,9 @@ export class WordPanel {
 
   static register(context: vscode.ExtensionContext): vscode.Disposable {
     WordPanel._log = vscode.window.createOutputChannel('Margin Memo', { log: true });
-    return vscode.Disposable.from(WordPanel._log, ...[WORD_VIEW, PDF_VIEW, HWP_VIEW].map((view) => vscode.window.registerCustomEditorProvider(view, {
+    const ahead = layAhead(() => Object.keys(context.globalState.get<Record<string, string>>(LAID_KEY, {})), vscode.Uri.joinPath(context.globalStorageUri, 'word').fsPath,
+      vscode.Uri.joinPath(context.extensionUri, 'media', 'word').fsPath, (s) => WordPanel._log?.info(s));
+    return vscode.Disposable.from(WordPanel._log, ahead, ...[WORD_VIEW, PDF_VIEW, HWP_VIEW].map((view) => vscode.window.registerCustomEditorProvider(view, {
       openCustomDocument: (uri: vscode.Uri) => ({ uri, dispose: () => undefined }),
       resolveCustomEditor: (doc: vscode.CustomDocument, panel: vscode.WebviewPanel) => { new WordPanel(context, panel, doc.uri); },
     } as vscode.CustomReadonlyEditorProvider, {

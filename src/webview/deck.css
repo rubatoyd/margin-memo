@@ -1,0 +1,31 @@
+/* The HTML on the left, memos on the right. */
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; padding: 0; }
+body { display: flex; flex-direction: column; font-family: var(--vscode-font-family); font-size: var(--vscode-font-size, 13px); color: var(--vscode-foreground); background: var(--vscode-editor-background); }
+button { padding: 3px 9px; border: 0; border-radius: 4px; font: inherit; cursor: pointer; white-space: nowrap; background: var(--vscode-button-secondaryBackground, #8883); color: var(--vscode-button-secondaryForeground, inherit); }
+button:hover { background: var(--vscode-button-secondaryHoverBackground, #8885); }
+button.main, #deck-offer { background: var(--vscode-button-background, #0078d4); color: var(--vscode-button-foreground, #fff); }
+button:focus-visible, textarea:focus-visible { outline: 1px solid var(--vscode-focusBorder, #007acc); outline-offset: 1px; }
+[hidden] { display: none !important; }
+#deck-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--vscode-panel-border, #8884); }
+.deck-page { min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
+.deck-note { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--vscode-editorWarning-foreground, #b58900); }
+#deck-stage { flex: 1; min-height: 0; display: flex; }
+#deck-left { position: relative; flex: 1; min-width: 0; }
+#deck { width: 100%; height: 100%; border: 0; display: block; background: #000; }
+#deck-offer { position: absolute; z-index: 2; box-shadow: 0 1px 5px #0006; }
+#deck-message { position: absolute; inset: 30% 10% auto; text-align: center; line-height: 1.7; }
+#deck-memos { flex: none; width: clamp(180px, 25%, 340px); overflow: auto; padding: 8px; border-left: 1px solid var(--vscode-panel-border, #8884); background: var(--vscode-sideBar-background); }
+.deck-count, .deck-empty, .deck-gone { padding: 2px 4px 8px; opacity: 0.8; line-height: 1.6; }
+.deck-card, .deck-form { margin-bottom: 8px; padding: 8px 10px; border-left: 3px solid #8886; border-radius: 4px; background: var(--vscode-editorWidget-background, #8881); cursor: pointer; }
+.deck-form { cursor: default; }
+.deck-card.here { border-left-color: #e0b000; }
+.deck-card.on { outline: 1px solid var(--vscode-focusBorder, #007acc); }
+.deck-where { margin-bottom: 4px; font-size: 0.88em; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.deck-body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.deck-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+textarea { width: 100%; resize: vertical; padding: 6px; font: inherit; line-height: 1.5; border: 1px solid var(--vscode-input-border, #8886); border-radius: 4px; background: var(--vscode-input-background); color: var(--vscode-input-foreground); }
+/* A page to scroll in place of slides, and memos without a Markdown file. */
+.page, .doc .slides, .no-md .md { display: none; }
+.doc .page { display: block; }
+.doc #deck { background: #fff; }

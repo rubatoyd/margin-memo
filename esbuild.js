@@ -40,6 +40,15 @@ const wordConfig = {
   target: 'es2022',
 };
 
+/** HTML slides: the page around them, and the script put into them. @type {import('esbuild').BuildOptions} */
+const deckConfig = {
+  ...webviewConfig,
+  entryPoints: ['src/webview/deck.ts', 'src/webview/deckFrame.ts'],
+  outfile: undefined,
+  outdir: 'out/webview',
+  sourcemap: false,
+};
+
 /**
  * The bundle contains other people's code: list every package that went in, with
  * its license text. Fails when a license is missing.
@@ -68,7 +77,7 @@ function writeNotices(inputs) {
 async function main() {
   // Always copy CSS to out/webview/
   fs.mkdirSync('out/webview', { recursive: true });
-  for (const css of ['styles.css', 'vscode-preview.css', 'word.css']) {
+  for (const css of ['styles.css', 'vscode-preview.css', 'word.css', 'deck.css']) {
     if (fs.existsSync(`src/webview/${css}`)) {
       fs.copyFileSync(`src/webview/${css}`, `out/webview/${css}`);
     }
@@ -82,18 +91,20 @@ async function main() {
   for (const d of ['cmaps', 'standard_fonts']) fs.cpSync(`node_modules/pdfjs-dist/${d}`, `out/webview/${d}`, { recursive: true });
 
   if (watch) {
-    const [ctx1, ctx2, ctx3] = await Promise.all([
+    const [ctx1, ctx2, ctx3, ctx4] = await Promise.all([
       esbuild.context(extensionConfig),
       esbuild.context(webviewConfig),
       esbuild.context(wordConfig),
+      esbuild.context(deckConfig),
     ]);
-    await Promise.all([ctx1.watch(), ctx2.watch(), ctx3.watch()]);
+    await Promise.all([ctx1.watch(), ctx2.watch(), ctx3.watch(), ctx4.watch()]);
     console.log('[esbuild] Watching for changes...');
   } else {
     const built = await Promise.all([
       esbuild.build(extensionConfig),
       esbuild.build(webviewConfig),
       esbuild.build(wordConfig),
+      esbuild.build(deckConfig),
     ]);
     if (production) writeNotices(built.flatMap((r) => Object.keys(r.metafile?.inputs ?? {})));
     console.log('[esbuild] Build complete');

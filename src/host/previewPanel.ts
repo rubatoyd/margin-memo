@@ -1075,62 +1075,16 @@ export class CommentPreviewPanel {
           break;
         }
 
-        const fullSource = source;
-        const cut = fromLine > 0 ? _lineOffset(source, fromLine) : 0;
-        source = source.slice(cut);
-
-        let sourceOffset = _findNthOccurrence(source, selectedText, occurrenceIndex);
-        let sourceSpanLen = selectedText.length;
-        // Log full text + char codes of first 8 chars to spot Unicode (typographer chars etc.)
-        const charCodes = Array.from(selectedText.slice(0, 8)).map(c => `U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
-
-        if (sourceOffset === -1) {
-          // Fallback 1: strip inline markdown markers + normalize whitespace (handles soft line-breaks).
-          const fuzzy = findInStrippedSource(source, selectedText, occurrenceIndex);
-          if (fuzzy !== null) {
-            sourceOffset = fuzzy.offset;
-            sourceSpanLen = fuzzy.sourceText.length;
-          }
-        }
-
-        if (sourceOffset === -1) {
-          // Fallback 2: reverse markdown-it typographer transformations (' ' → ', — → ---, etc.)
-          // then retry both literal and fuzzy searches.
-          const reversedText = _reverseTypographer(selectedText);
-          if (reversedText !== selectedText) {
-            sourceOffset = _findNthOccurrence(source, reversedText, occurrenceIndex);
-            if (sourceOffset !== -1) sourceSpanLen = reversedText.length;
-
-            if (sourceOffset === -1) {
-              const fuzzy2 = findInStrippedSource(source, reversedText, occurrenceIndex);
-              if (fuzzy2 !== null) {
-                sourceOffset = fuzzy2.offset;
-                sourceSpanLen = fuzzy2.sourceText.length;
-              }
-            }
-          }
-        }
-
-        if (sourceOffset === -1) {
+        const anchor = sourceAnchor(source, selectedText, occurrenceIndex, fromLine);
+        if (!anchor) {
           void this._panel.webview.postMessage({ type: 'anchorFailed' });
           break;
         }
 
-        source = fullSource;
-        sourceOffset += cut;
-
-        // Always store selectedText (rendered form) as anchor.text so HTML injection can
-        // find the text in the rendered output (which also has typographer chars).
-        const contextBefore = source.slice(Math.max(0, sourceOffset - 40), sourceOffset);
-        const contextAfter = source.slice(
-          sourceOffset + sourceSpanLen,
-          sourceOffset + sourceSpanLen + 40,
-        );
-
         const pendingId = randomUUID();
         this._pendingAnchor = {
           id: pendingId,
-          anchor: { text: selectedText, sourceOffset, contextBefore, contextAfter },
+          anchor,
           rectTop,
         };
 
@@ -1574,6 +1528,27 @@ function _reverseTypographer(text: string): string {
     .replace(/\u2014/g, '---') // — (em dash) → triple hyphen (markdown-it default)
     .replace(/\u2013/g, '--') // – (en dash) → double hyphen
     .replace(/\u2026/g, '...'); // … → three dots
+}
+
+/** The anchor of rendered text: its `nth` occurrence in the source, counted from a line; null when it is not there. */
+export function sourceAnchor(source: string, text: string, nth: number, fromLine = -1): CommentAnchor | null {
+  const cut = fromLine > 0 ? _lineOffset(source, fromLine) : 0;
+  const part = source.slice(cut);
+  // As written, then without inline marks and line breaks, then with typographer characters turned back.
+  for (const t of new Set([text, _reverseTypographer(text)])) {
+    let at = _findNthOccurrence(part, t, nth);
+    let len = t.length;
+    if (at === -1) {
+      const fuzzy = findInStrippedSource(part, t, nth);
+      if (fuzzy === null) continue;
+      at = fuzzy.offset;
+      len = fuzzy.sourceText.length;
+    }
+    at += cut;
+    // The text is kept as rendered, to be found in the rendered page.
+    return { text, sourceOffset: at, contextBefore: source.slice(Math.max(0, at - 40), at), contextAfter: source.slice(at + len, at + len + 40) };
+  }
+  return null;
 }
 
 /** Offset of the first character of 0-based line `line`. */

@@ -16,6 +16,9 @@ out/**
 !out/webview/main.js
 !out/webview/styles.css
 !out/webview/vscode-preview.css
+!out/webview/deck.js
+!out/webview/deckFrame.js
+!out/webview/deck.css
 !out/webview/word.js
 !out/webview/word.css
 !out/webview/pdf_viewer.css

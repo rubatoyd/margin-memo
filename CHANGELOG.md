@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- HTML slides made by Marp can be shown with their motion, and memos written beside them. The memos are saved with the Markdown file of the same name, so the Markdown preview shows them too.
+- Memos on any other HTML page, and on slides without their Markdown file. They are kept in a memo file beside the HTML. Pictures, styles and scripts in the folder of the page are shown; those from the internet are not loaded.
+- A Word or Hangul file opened before is laid out again in the background when it changes, so that it opens at once.
+- A document that is made again and again no longer pushes the stored layouts of other documents out.
+
 ## 1.2.0
 
 - Memos on PDF, Word (`.docx`, `.docm`) and Hangul (`.hwpx`) files are saved in the file as its ordinary comments. Other programs show them, and they go along with the file. Memos kept beside such a file by 1.1.0 move into it when you write the next memo.

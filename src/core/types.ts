@@ -7,6 +7,9 @@ export interface CommentAnchor {
   sourceOffset: number;
   contextBefore: string;
   contextAfter: string;
+  /** Word and PDF files: 1-based page and nearest heading, as last laid out. */
+  page?: number;
+  heading?: string;
 }
 
 export interface Comment {

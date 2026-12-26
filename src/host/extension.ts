@@ -3,6 +3,7 @@ import { copyAndSave, copyFileComments, deleteAllComments, deleteFileComments, d
 import { MarkdownFileTree } from './fileTree.js';
 import { RevisionTreeProvider } from './revisionsTree.js';
 import { CommentPreviewPanel } from './previewPanel.js';
+import { WordPanel, pagedView } from './wordPanel.js';
 import { setLanguage, tr } from '../core/l10n.js';
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -27,6 +28,11 @@ export function activate(context: vscode.ExtensionContext): void {
       'marginMemo.openPreview',
       (uri?: vscode.Uri) => {
         const filePath = uri?.fsPath;
+        const view = uri && pagedView(uri.fsPath);
+        if (view) {
+          void vscode.commands.executeCommand('vscode.openWith', uri, view);
+          return;
+        }
         CommentPreviewPanel.createOrShow(context, filePath);
       },
     ),
@@ -39,6 +45,11 @@ export function activate(context: vscode.ExtensionContext): void {
       'marginMemo.openPreviewToSide',
       (uri?: vscode.Uri) => {
         const target = uri ?? vscode.window.activeTextEditor?.document.uri;
+        const view = target && pagedView(target.fsPath);
+        if (view) {
+          void vscode.commands.executeCommand('vscode.openWith', target, view, vscode.ViewColumn.Beside);
+          return;
+        }
         if (!target || target.scheme !== 'file' || !/\.(md|markdown)$/i.test(target.fsPath)) {
           void vscode.window.showInformationMessage(tr('Open a Markdown file first.', '먼저 마크다운 파일을 여세요.'));
           return;
@@ -78,6 +89,9 @@ export function activate(context: vscode.ExtensionContext): void {
       { webviewOptions: { retainContextWhenHidden: true }, supportsMultipleEditorsPerDocument: false },
     ),
   );
+
+  // PDF files, and Word and Hangul documents laid out by the installed programs.
+  context.subscriptions.push(WordPanel.register(context));
 
   // marginMemo.copyAndSave — assemble prompt from all commented files, copy + save (US3)
   context.subscriptions.push(

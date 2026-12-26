@@ -2,6 +2,11 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 
+/** Word and Hangul documents are listed where they can be shown. */
+const _WORD = process.platform === 'win32';
+const _isDoc = (name: string): boolean =>
+  name.endsWith('.md') || /\.pdf$/i.test(name) || (_WORD && /\.(docx|hwpx?)$/i.test(name) && !name.startsWith('~$'));
+
 export class MarkdownItem extends vscode.TreeItem {
   constructor(
     public readonly resourceUri: vscode.Uri,
@@ -15,7 +20,7 @@ export class MarkdownItem extends vscode.TreeItem {
         title: 'Open in Margin Memo',
         arguments: [resourceUri],
       };
-      this.iconPath = new vscode.ThemeIcon('markdown');
+      this.iconPath = new vscode.ThemeIcon(/\.pdf$/i.test(resourceUri.fsPath) ? 'file-pdf' : resourceUri.fsPath.endsWith('.md') ? 'markdown' : 'file');
       this.contextValue = 'markdownFile';
     }
     this.tooltip = resourceUri.fsPath;
@@ -32,7 +37,7 @@ export class MarkdownFileTree implements vscode.TreeDataProvider<MarkdownItem> {
   private readonly _watcher: vscode.FileSystemWatcher;
 
   constructor(private readonly workspaceRoot: string) {
-    this._watcher = vscode.workspace.createFileSystemWatcher('**/*.md');
+    this._watcher = vscode.workspace.createFileSystemWatcher(_WORD ? '**/*.{md,pdf,docx,hwp,hwpx}' : '**/*.{md,pdf}');
     this._watcher.onDidCreate(() => this._onDidChangeTreeData.fire());
     this._watcher.onDidDelete(() => this._onDidChangeTreeData.fire());
     this._watcher.onDidChange(() => this._onDidChangeTreeData.fire());
@@ -75,7 +80,7 @@ export class MarkdownFileTree implements vscode.TreeDataProvider<MarkdownItem> {
             new MarkdownItem(uri, vscode.TreeItemCollapsibleState.Collapsed, true),
           );
         }
-      } else if (entry.isFile() && entry.name.endsWith('.md')) {
+      } else if (entry.isFile() && _isDoc(entry.name)) {
         items.push(new MarkdownItem(uri, vscode.TreeItemCollapsibleState.None, false));
       }
     }
@@ -95,7 +100,7 @@ export class MarkdownFileTree implements vscode.TreeDataProvider<MarkdownItem> {
       if (entry.name === 'node_modules') {
         continue;
       }
-      if (entry.isFile() && entry.name.endsWith('.md')) {
+      if (entry.isFile() && _isDoc(entry.name)) {
         return true;
       }
       if (

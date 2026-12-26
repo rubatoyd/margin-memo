@@ -31,6 +31,15 @@ const webviewConfig = {
   platform: 'browser',
 };
 
+/** Word documents: PDF.js and the memo margin. @type {import('esbuild').BuildOptions} */
+const wordConfig = {
+  ...webviewConfig,
+  entryPoints: ['src/webview/word.mts'],
+  outfile: 'out/webview/word.js',
+  format: 'esm',
+  target: 'es2022',
+};
+
 /**
  * The bundle contains other people's code: list every package that went in, with
  * its license text. Fails when a license is missing.
@@ -59,23 +68,32 @@ function writeNotices(inputs) {
 async function main() {
   // Always copy CSS to out/webview/
   fs.mkdirSync('out/webview', { recursive: true });
-  for (const css of ['styles.css', 'vscode-preview.css']) {
+  for (const css of ['styles.css', 'vscode-preview.css', 'word.css']) {
     if (fs.existsSync(`src/webview/${css}`)) {
       fs.copyFileSync(`src/webview/${css}`, `out/webview/${css}`);
     }
   }
 
+  fs.copyFileSync('node_modules/pdfjs-dist/legacy/web/pdf_viewer.css', 'out/webview/pdf_viewer.css');
+  fs.copyFileSync('node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs', 'out/webview/pdf.worker.js');
+  fs.mkdirSync('out/webview/images', { recursive: true });
+  fs.copyFileSync('node_modules/pdfjs-dist/legacy/web/images/loading-icon.gif', 'out/webview/images/loading-icon.gif');
+  // Character maps and substitutes for fonts a PDF does not carry.
+  for (const d of ['cmaps', 'standard_fonts']) fs.cpSync(`node_modules/pdfjs-dist/${d}`, `out/webview/${d}`, { recursive: true });
+
   if (watch) {
-    const [ctx1, ctx2] = await Promise.all([
+    const [ctx1, ctx2, ctx3] = await Promise.all([
       esbuild.context(extensionConfig),
       esbuild.context(webviewConfig),
+      esbuild.context(wordConfig),
     ]);
-    await Promise.all([ctx1.watch(), ctx2.watch()]);
+    await Promise.all([ctx1.watch(), ctx2.watch(), ctx3.watch()]);
     console.log('[esbuild] Watching for changes...');
   } else {
     const built = await Promise.all([
       esbuild.build(extensionConfig),
       esbuild.build(webviewConfig),
+      esbuild.build(wordConfig),
     ]);
     if (production) writeNotices(built.flatMap((r) => Object.keys(r.metafile?.inputs ?? {})));
     console.log('[esbuild] Build complete');

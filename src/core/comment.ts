@@ -1,7 +1,7 @@
 // src/core/comment.ts
 // Comment CRUD operations — platform-agnostic (zero vscode imports).
 
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import type { Comment, CommentAnchor, Sidecar } from './types.js';
 
 /**
@@ -13,7 +13,7 @@ export function createComment(anchor: CommentAnchor, body: string): Comment {
     throw new Error('Comment body must not be empty.');
   }
   return {
-    id: uuidv4(),
+    id: randomUUID(),
     anchor,
     body,
     createdAt: new Date().toISOString(),

@@ -3,7 +3,7 @@
   "description": "Write memos in the margin of Markdown documents and Marp slides, edit in the preview, and accept or decline changes an AI agent makes to your files.",
   "untrusted": "Margin Memo edits files in the folder, so it needs a trusted workspace.",
   "virtual": "Margin Memo reads and writes files on disk.",
-  "view.files": "Markdown Files",
+  "view.files": "Documents",
   "view.history": "Copied Memos",
   "cmd.openPreview": "Open Preview",
   "cmd.openPreviewToSide": "Open Preview to the Side",

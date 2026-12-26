@@ -3,7 +3,7 @@
   "description": "마크다운 문서와 Marp 슬라이드의 여백에 메모를 달고, 미리보기에서 바로 고치고, AI 에이전트가 고친 곳을 하나씩 수락하거나 거절합니다.",
   "untrusted": "Margin Memo는 폴더 안의 파일을 고치므로 신뢰하는 작업 영역에서만 작동합니다.",
   "virtual": "Margin Memo는 디스크에 있는 파일을 읽고 씁니다.",
-  "view.files": "마크다운 파일",
+  "view.files": "문서",
   "view.history": "복사한 메모",
   "cmd.openPreview": "미리보기 열기",
   "cmd.openPreviewToSide": "옆에 미리보기 열기",

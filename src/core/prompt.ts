@@ -10,12 +10,14 @@ export interface FileInput {
   comments: Comment[];
   /** current markdown text, used to report where each anchor is. */
   source?: string;
+  /** Word or PDF file: a Markdown file of the same name it may be made from. */
+  madeFrom?: string;
 }
 
 const PREAMBLE =
   'Please review all the comments below and make the ' +
   'necessary changes to the documents mentioned. Each comment is anchored to a specific text excerpt, ' +
-  'with its line number and the nearest heading above it where they could be determined ' +
+  'with its line number (page number for Word, Hangul and PDF files) and the nearest heading above it where they could be determined ' +
   '(line numbers refer to the file before any of these edits) — ' +
   'use the anchor to locate the passage in the documents and apply the suggested edits. ' +
   'If you identify any conflicts or contradictions in the direction of my comments, ' +
@@ -46,6 +48,8 @@ const PREAMBLE =
  * source is unknown or the anchor can no longer be found in it.
  */
 export function describeLocation(source: string | undefined, comment: Comment): string {
+  const { page, heading: under } = comment.anchor;
+  if (page !== undefined) return under ? `page ${page}, under "${under}"` : `page ${page}`;
   if (source === undefined) return '';
   let offset = relocateAnchor(source, comment.anchor);
   let note = '';
@@ -79,7 +83,10 @@ export function assembleReviewPrompt(files: FileInput[]): string {
       })
       .join('\n\n');
 
-    sections.push(`# File: ${file.filename}\n\n${commentLines}`);
+    const origin = file.madeFrom
+      ? `**Note:** There is a Markdown file of the same name, ${file.madeFrom}. If this document is made from it, edit that file and build the document again.\n\n`
+      : '';
+    sections.push(`# File: ${file.filename}\n\n${origin}${commentLines}`);
   }
 
   if (sections.length === 0) return '';

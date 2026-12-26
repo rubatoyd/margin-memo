@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.1.0
+
+- PDF files open with memos in the margin.
+- Word documents (`.docx`, `.doc`, `.docm`, `.rtf`) on Windows: shown as the installed Microsoft Word lays them out, with memos in the margin. Memos stay with their passage when the document is changed or built again.
+- Hangul documents (`.hwpx`, `.hwp`) on Windows with Hancom Hwp: the same.
+- The memo column can be closed (`Ctrl+Alt+B`) and its edge dragged to resize it, in every kind of preview.
+- A table of contents beside the document, in every kind of preview (slides by number and title).
+- The list of memos has a button that copies them all as one prompt.
+- The time each step of opening a PDF, Word or Hangul file takes is written to the "Margin Memo" output log, on this computer only.
+- When a Word or Hangul file has changed, its earlier layout is shown at once while the new one is made.
+- PDF, Word and Hangul files: the same one-row toolbar as Markdown, find with previous and next, fitting a whole page, two pages side by side, and each file opens where it was left.
+- Text copied from them keeps its paragraphs without line breaks inside; `Ctrl+Shift+C` adds the file name and page.
+- Word and Hangul files can be saved as PDF as they are shown.
+- Copied memos of a PDF or Word file give the page and heading, and name the Markdown file of the same name if there is one.
+- Needs VS Code 1.90 or later.
+- The side bar lists `.pdf` files, and `.docx`, `.hwp` and `.hwpx` files on Windows.
+
 ## 1.0.0
 
 First public release, based on [Comment](https://github.com/erayalan/comment) 0.1.0 by erayalan. New since then:

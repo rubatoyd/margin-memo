@@ -1,10 +1,12 @@
 import * as vscode from 'vscode';
+import { memoWidth } from '../core/memoWidth.js';
+import { paneClasses, WIDTH_KEY, savePane } from './wordPanel.js';
 import * as path from 'path';
 import * as fs from 'fs';
 import MarkdownIt from 'markdown-it';
 import footnote from 'markdown-it-footnote';
 import hljs from 'highlight.js';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 
 import type { Comment, CommentAnchor, Sidecar } from '../core/types.js';
 import { createComment, deleteComment, updateComment } from '../core/comment.js';
@@ -136,6 +138,7 @@ export function buildWebviewHtml(
   webviewJsUri: vscode.Uri,
   themeClass: string,
   fontVars: string,
+  width = '',
 ): string {
   // vscode-preview.css (typography) loads first; styles.css (layout/gutter/comments)
   // loads after so it wins any equal-specificity conflict. Font custom properties
@@ -153,7 +156,7 @@ export function buildWebviewHtml(
   <style nonce="${nonce}">:root { ${fontVars} }</style>
   <title>Markdown Preview</title>
 </head>
-<body class="${themeClass}">
+<body class="${themeClass}"${width ? ` style="--memo-w: ${width}"` : ''}>
   <div id="canvas">
     <article id="preview" class="markdown-body">${bodyHtml}</article>
     <div id="gutter"></div>
@@ -207,9 +210,8 @@ export function slideMarks(source: string, comments: Comment[]): SlideMark[] {
 
 /**
  * Post-process rendered markdown HTML to wrap each comment's anchor text in a
- * `<mark class="comment-anchor" data-comment-id="…">` element. Uses
- * `node-html-parser` semantics: walks text nodes in the HTML string, skipping
- * content inside tags, and replaces the N-th occurrence (N derived from the
+ * `<mark class="comment-anchor" data-comment-id="…">` element. Walks
+ * text nodes in the HTML string, skipping content inside tags, and replaces the N-th occurrence (N derived from the
  * source-file character offset returned by `relocateAnchor`).
  *
  * Re-run on every render pass.
@@ -1125,7 +1127,7 @@ export class CommentPreviewPanel {
           sourceOffset + sourceSpanLen + 40,
         );
 
-        const pendingId = uuidv4();
+        const pendingId = randomUUID();
         this._pendingAnchor = {
           id: pendingId,
           anchor: { text: selectedText, sourceOffset, contextBefore, contextAfter },
@@ -1171,6 +1173,14 @@ export class CommentPreviewPanel {
       }
 
       // ── T023: cancelComment ──────────────────────────────────────────────
+      case 'pane':
+        await savePane(this._context, msg);
+        break;
+
+      case 'copyMemos':
+        if (_activeFilePath) await vscode.commands.executeCommand('marginMemo.copyFileComments', { resourceUri: vscode.Uri.file(_activeFilePath) });
+        break;
+
       case 'copyText': {
         const text = String(msg['text'] ?? '');
         if (text) {
@@ -1468,7 +1478,8 @@ export class CommentPreviewPanel {
     );
 
     webview.html = buildWebviewHtml(
-      nonce, '', cssUri, vscodePreviewCssUri, jsUri, _themeClass(), _fontVars(),
+      nonce, '', cssUri, vscodePreviewCssUri, jsUri,
+      `${_themeClass()} ${paneClasses(this._context)}`, _fontVars(), memoWidth(this._context.globalState.get(WIDTH_KEY)),
     );
   }
 

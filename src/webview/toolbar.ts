@@ -34,12 +34,12 @@ export type Action =
   | 'bold' | 'italic' | 'strike' | 'code' | 'bullets' | 'numbers'
   | 'link' | 'image' | 'rule' | 'codeBlock'
   | 'table' | 'rowAdd' | 'rowDelete' | 'colAdd' | 'colDelete' | 'tableDelete'
-  | 'viewSlides' | 'viewText' | 'find' | 'source' | 'memos'
+  | 'memoPane' | 'toc' | 'viewSlides' | 'viewText' | 'find' | 'source' | 'memos'
   | 'save' | 'autoSave' | 'discard';
 
-type MenuItem =
+export type MenuItem =
   | 'separator'
-  | { action: Action; label: string; hint?: string; checked?: boolean; disabled?: boolean; cls?: string };
+  | { action: string; /** in place of the toolbar's own handler */ run?: () => void; label: string; hint?: string; checked?: boolean; disabled?: boolean; cls?: string };
 
 const svg = (body: string): string =>
   `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
@@ -62,6 +62,11 @@ const ICON: Record<string, string> = {
   paused: svg('<path d="M8 2.4 14.4 13.4H1.6zM8 6.4v3.2M8 11.4v.1"/>'),
   prev: svg('<path d="m4 10 4-4 4 4"/>'),
   next: svg('<path d="m4 6 4 4 4-4"/>'),
+  toc: svg('<path d="M2.5 3.5H10M5.5 8h8M5.5 12.5h6"/><g fill="currentColor" stroke="none"><circle cx="2.9" cy="8" r=".8"/><circle cx="2.9" cy="12.5" r=".8"/></g>'),
+  file: svg('<path d="M9 2H4.2A1.2 1.2 0 0 0 3 3.2v9.6A1.2 1.2 0 0 0 4.2 14h7.6a1.2 1.2 0 0 0 1.2-1.2V6zM9 2v4h4M8 7.6v4M6.3 10 8 11.7 9.7 10"/>'),
+  minus: svg('<path d="M3.5 8h9"/>'),
+  close: svg('<path d="m4 4 8 8M12 4l-8 8"/>'),
+  pane: svg('<rect x="2" y="3" width="12" height="10" rx="1.2"/><path d="M10 3v10"/>'),
   caret: '<svg class="tb-caret" width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1.5 3 2.5 2.5L6.5 3"/></svg>',
 };
 
@@ -99,7 +104,7 @@ export function iconButton(id: string, icon: string, title: string, fn: (e: Mous
   return b;
 }
 
-function _group(cls: string, label: string, ...kids: HTMLElement[]): HTMLElement {
+export function group(cls: string, label: string, ...kids: HTMLElement[]): HTMLElement {
   const g = document.createElement('div');
   g.className = `tb-group ${cls}`;
   g.setAttribute('role', 'group');
@@ -108,7 +113,7 @@ function _group(cls: string, label: string, ...kids: HTMLElement[]): HTMLElement
   return g;
 }
 
-function _menuButton(id: string, icon: string, title: string, label: string, items: () => MenuItem[]): HTMLButtonElement {
+export function menuButton(id: string, icon: string, title: string, label: string, items: () => MenuItem[]): HTMLButtonElement {
   const b = iconButton(id, icon, title, (e) => _toggleMenu(b, items(), e.detail === 0), label);
   b.insertAdjacentHTML('beforeend', ICON['caret']);
   b.setAttribute('aria-haspopup', 'menu');
@@ -137,39 +142,46 @@ export function createToolbar(run: (a: Action) => void): HTMLElement {
   const left = document.createElement('div');
   left.className = 'tb-side tb-left';
   left.append(
-    _group('tb-view', tr('View', '보기'),
+    group('tb-toc', tr('Contents', '목차'), simple('toc', tr('Table of contents', '목차'))),
+    group('tb-view', tr('View', '보기'),
       view('viewSlides', tr('Slides', '슬라이드'), tr('Show the deck as slides. Memos work here too.', '슬라이드 모습으로 봅니다. 메모도 달 수 있습니다.')),
       view('viewText', tr('Text', '글'), tr('Show the deck as text you can edit.', '글로 보면서 고칩니다.'))),
-    _group('tb-text', tr('Style', '글 모양'),
-      _menuButton('tb-style', '', tr('Paragraph style', '문단 모양'), _styleName('p'), _styleItems)),
-    _group('tb-text tb-fmt', tr('Format', '서식'),
+    group('tb-text', tr('Style', '글 모양'),
+      menuButton('tb-style', '', tr('Paragraph style', '문단 모양'), _styleName('p'), _styleItems)),
+    group('tb-text tb-fmt', tr('Format', '서식'),
       simple('bold', tr('Bold', '굵게'), 'tb-drop4'),
       simple('italic', tr('Italic', '기울임'), 'tb-drop4'),
       simple('strike', tr('Strikethrough', '취소선'), 'tb-drop2'),
       simple('code', tr('Inline code', '코드 글꼴'), 'tb-drop2'),
       simple('bullets', tr('Bulleted list', '글머리 목록'), 'tb-drop3'),
       simple('numbers', tr('Numbered list', '번호 목록'), 'tb-drop3')),
-    _group('tb-text', tr('Insert', '삽입'),
-      _menuButton('tb-insert', 'insert', tr('Insert a link, picture, rule or code block', '링크, 그림, 구분선, 코드 블록 넣기'), tr('Insert', '삽입'), _insertItems),
-      _menuButton('tb-table', 'table', tr('Insert or change a table', '표 넣기와 고치기'), tr('Table', '표'), _tableItems)),
+    group('tb-text', tr('Insert', '삽입'),
+      menuButton('tb-insert', 'insert', tr('Insert a link, picture, rule or code block', '링크, 그림, 구분선, 코드 블록 넣기'), tr('Insert', '삽입'), _insertItems),
+      menuButton('tb-table', 'table', tr('Insert or change a table', '표 넣기와 고치기'), tr('Table', '표'), _tableItems)),
   );
 
   const right = document.createElement('div');
   right.className = 'tb-side tb-right';
-  right.append(_group('', tr('Document', '문서'),
+  right.append(group('', tr('Document', '문서'),
     simple('find', tr('Find (Ctrl+F)', '찾기 (Ctrl+F)')),
     iconButton('tb-source', 'source', tr('Open the source file at this place. Ctrl+click on a paragraph does the same.', '원고 파일을 지금 보이는 위치에서 엽니다. 문단을 Ctrl+클릭해도 그 줄이 열립니다.'), () => _run('source'), tr('Source', '원고')),
     iconButton('memo-list-btn', 'memos', tr('List of memos', '메모 목록'), () => _run('memos'), '0'),
-    _menuButton('tb-save', 'saved', '', '', _saveItems)));
+    iconButton('memo-pane-btn', 'pane', '', () => _run('memoPane')),
+    menuButton('tb-save', 'saved', '', '', _saveItems)));
 
   _bar.append(left, right);
   new ResizeObserver(() => { closeMenu(); _fit(); }).observe(_bar);
+  watchMenus();
+  return _bar;
+}
+
+/** Menus close on a click elsewhere and are used with the arrow keys. Once per page. */
+export function watchMenus(): void {
   document.addEventListener('mousedown', (e) => {
     if (_menu && !_menu.el.contains(e.target as Node) && !_menu.owner.contains(e.target as Node)) closeMenu();
   }, true);
   document.addEventListener('keydown', _onMenuKey, true);
   window.addEventListener('blur', () => closeMenu());
-  return _bar;
 }
 
 // ── Menus ─────────────────────────────────────────────────────────────────────
@@ -255,7 +267,7 @@ function _toggleMenu(owner: HTMLElement, items: MenuItem[], byKeyboard: boolean)
       h.textContent = it.hint;
       b.appendChild(h);
     }
-    b.addEventListener('click', () => { closeMenu(); _run(it.action); });
+    b.addEventListener('click', () => { closeMenu(); if (it.run) it.run(); else _run(it.action as Action); });
     el.appendChild(b);
   }
   document.body.appendChild(el);
@@ -343,15 +355,18 @@ export function updateToolbar(state: ToolbarState): void {
 }
 
 /** Drop labels, then rarely used tools, until the row fits its width. */
-function _fit(): void {
-  const left = _bar.querySelector('.tb-left') as HTMLElement;
-  const key = `${_bar.clientWidth}|${_bar.textContent}|${left.querySelectorAll('[hidden]').length}`;
-  if (_bar.dataset['key'] === key || _bar.clientWidth === 0) return;
-  for (let level = 0; level <= 5; level++) {
-    _bar.dataset['fit'] = String(level);
+function _fit(): void { fitBar(_bar, 5); }
+
+/** `data-fit` rises until the left side fits; the style sheet says what goes at each level. */
+export function fitBar(bar: HTMLElement, max: number): void {
+  const left = bar.querySelector('.tb-left') as HTMLElement;
+  const key = `${bar.clientWidth}|${bar.textContent}|${left.querySelectorAll('[hidden]').length}`;
+  if (bar.dataset['key'] === key || bar.clientWidth === 0) return;
+  for (let level = 0; level <= max; level++) {
+    bar.dataset['fit'] = String(level);
     if (left.scrollWidth <= left.clientWidth) break;
   }
-  _bar.dataset['key'] = key;
+  bar.dataset['key'] = key;
 }
 
 // ── A small form under a button (link, picture) ───────────────────────────────

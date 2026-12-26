@@ -2,6 +2,9 @@
 // No vscode module; uses acquireVsCodeApi() provided by VS Code's webview runtime.
 
 import { setLanguage, tr } from '../core/l10n.js';
+import { memoPane } from './memoPane.js';
+import { memoListHead } from './memoList.js';
+import { tocPane, type Toc } from './toc.js';
 import { createToolbar, updateToolbar, iconButton, askUnder, type Action, type FormField, type Style, type ToolbarState } from './toolbar.js';
 
 declare function acquireVsCodeApi(): {
@@ -79,6 +82,9 @@ let _currentFilePath = '';
 let _lastSavedMarkdown = '';
 /** Debounce handle for auto-save. */
 let _saveTimer: ReturnType<typeof setTimeout> | undefined;
+/** the memo column, which can be closed */
+let _pane: ReturnType<typeof memoPane> | undefined;
+
 /** rAF handle for batching gutter re-layout during typing. */
 let _gutterReflowRaf = 0;
 
@@ -100,11 +106,21 @@ document.addEventListener('DOMContentLoaded', () => {
   const canvasEl = document.getElementById('canvas');
   if (canvasEl) {
     document.body.insertBefore(toolbar, canvasEl);
+    const stage = document.createElement('div');
+    stage.id = 'md-stage';
+    canvasEl.before(stage);
+    const nav = document.createElement('nav');
+    nav.id = 'toc';
+    stage.append(nav, canvasEl);
+    _toc = tocPane(nav, toolbar.querySelector('#tb-toc') as HTMLElement, vscode, () => { _hideMemoOffer(); _scheduleGutterReflow(); });
+    let raf = 0;
+    canvasEl.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; _markToc(); }); });
   } else {
     document.body.prepend(toolbar);
   }
   _initLocalUi(toolbar);
   updateToolbar(_toolbarState());
+  _pane = memoPane(vscode, () => { _hideMemoOffer(); _scheduleGutterReflow(); });
 
   // Delegated anchor-click handler: clicking highlighted text in preview
   // makes the corresponding gutter card's left-edge line thick + white.
@@ -137,6 +153,7 @@ document.addEventListener('DOMContentLoaded', () => {
         el.classList.remove('gutter-card--selected');
       });
       if (anchor) {
+        _pane?.open();
         const id = anchor.dataset['commentId'];
         if (id) {
           const card = document.querySelector(`.gutter-card[data-comment-id="${id}"]`);
@@ -292,7 +309,12 @@ function _showMemoOffer(top: number): void {
     e.stopPropagation();
     if (e.button === 0) _startMemo();
   });
-  gutter.appendChild(b);
+  if (_pane?.isOpen() !== false) { gutter.appendChild(b); return; }
+  const canvas = document.getElementById('canvas') as HTMLElement;
+  const sel = window.getSelection();
+  const at = sel?.rangeCount ? sel.getRangeAt(0).getBoundingClientRect().top : 0;
+  b.style.top = `${Math.max(0, at - canvas.getBoundingClientRect().top + canvas.scrollTop - 28)}px`;
+  canvas.appendChild(b);
 }
 
 /** Start a memo on the selected text (button or Ctrl+Alt+M). */
@@ -402,6 +424,9 @@ function _processSelection(offer = true): void {
     slideAt = _slidePlace(preview, range, selectedText);
     if (!slideAt) return;
   }
+
+  // Opening the memo column moves the text, so it comes before measuring.
+  if (!offer) _pane?.open();
 
   const firstRect = range.getClientRects()[0] ?? range.getBoundingClientRect();
   // Position everything in the gutter relative to the gutter's OWN top edge.
@@ -660,7 +685,7 @@ function dispatch(msg: { type: string; [key: string]: unknown }): void {
       showCommentForm(msg as unknown as ShowCommentFormMessage);
       break;
     case 'setTheme':
-      document.body.className = String(msg['themeClass'] ?? '');
+      document.body.className = String(msg['themeClass'] ?? '') + (_pane?.isOpen() === false ? ' no-pane' : '');
       break;
   }
 }
@@ -829,6 +854,7 @@ function setFileContent(msg: SetFileContentMessage): void {
 // ── T022: showCommentForm ────────────────────────────────────────────────────
 
 function showCommentForm(msg: ShowCommentFormMessage): void {
+  _pane?.open();
   const gutter = document.getElementById('gutter');
   if (!gutter) return;
 
@@ -1325,6 +1351,8 @@ function _runTool(action: Action): void {
     case 'find': _findOpen(false, ''); break;
     case 'source': vscode.postMessage({ type: 'openSource', line: _firstVisibleLine() }); break;
     case 'memos': _toggleMemoList(); break;
+    case 'memoPane': _pane?.toggle(); break;
+    case 'toc': _toc?.toggle(); _markToc(); break;
     case 'save': _saveEdits({ manual: true }); break;
     case 'autoSave': vscode.postMessage({ type: 'setAutoSave', value: !_autoSave }); break;
     case 'discard': vscode.postMessage({ type: 'reload' }); break;
@@ -1886,6 +1914,7 @@ function _toggleMemoList(): void {
       return a.mark.getBoundingClientRect().top - b.mark.getBoundingClientRect().top;
     });
 
+  if (items.length > 0) panel.appendChild(memoListHead(items.length, () => { panel.remove(); vscode.postMessage({ type: 'copyMemos' }); }));
   if (items.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'memo-list-empty';
@@ -1915,6 +1944,7 @@ function _toggleMemoList(): void {
 }
 
 function _jumpToComment(id: string): void {
+  _pane?.open();
   const mark = _firstMark(id);
   const card = document.querySelector(`.gutter-card[data-comment-id="${id}"]`) as HTMLElement | null;
   (mark ?? card)?.scrollIntoView({ block: 'center' });
@@ -1929,11 +1959,51 @@ function _jumpToComment(id: string): void {
   }
 }
 
+// ── Table of contents ─────────────────────────────────────────────────────────
+
+let _toc: Toc | null = null;
+let _tocEls: HTMLElement[] = [];
+
+function _drawToc(preview: HTMLElement): void {
+  if (_slidesOn) {
+    _tocEls = Array.from(preview.querySelectorAll('.slide-wrap')) as HTMLElement[];
+    _toc?.draw(_tocEls.map((el, i) => ({
+      title: (el.querySelector('h1, h2, h3')?.textContent ?? '').replace(/\s+/g, ' ').trim() || tr(`Slide ${i + 1}`, `슬라이드 ${i + 1}`),
+      depth: 0, tag: String(i + 1), go: () => _tocGo(i),
+    })));
+  } else {
+    _tocEls = _topBlocks(preview).filter((el) => /^H[1-6]$/.test(el.tagName) && _visibleText(el).trim());
+    const least = Math.min(...(_tocEls.map((el) => Number(el.tagName[1]))));
+    _toc?.draw(_tocEls.map((el, i) => ({ title: _visibleText(el).replace(/\s+/g, ' ').trim(), depth: Number(el.tagName[1]) - least, go: () => _tocGo(i) })));
+  }
+  _markToc();
+}
+
+function _tocGo(i: number): void {
+  const canvas = document.getElementById('canvas');
+  const el = _tocEls[i];
+  if (!canvas || !el?.isConnected) return;
+  canvas.scrollTop += el.getBoundingClientRect().top - canvas.getBoundingClientRect().top - 10;
+  _toc?.mark(i);
+}
+
+/** Mark the heading of the part at the top of the window. */
+function _markToc(): void {
+  const canvas = document.getElementById('canvas');
+  if (!canvas || !_toc?.isOpen()) return;
+  // At the very end the last headings cannot reach the top.
+  const top = canvas.getBoundingClientRect().top + 40;
+  let on = -1;
+  for (let i = 0; i < _tocEls.length && _tocEls[i].getBoundingClientRect().top <= top; i++) on = i;
+  _toc.mark(on);
+}
+
 /** Character counts: per section next to each heading, total in the footer. */
 function _updateCounts(): void {
   const preview = document.getElementById('preview');
   const footer = document.getElementById('length-text');
   if (!preview) return;
+  _drawToc(preview);
 
   const kids = _topBlocks(preview);
   const level = (el: HTMLElement): number => (/^H[1-6]$/.test(el.tagName) ? Number(el.tagName[1]) : 0);

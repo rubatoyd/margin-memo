@@ -16,6 +16,13 @@ out/**
 !out/webview/main.js
 !out/webview/styles.css
 !out/webview/vscode-preview.css
+!out/webview/word.js
+!out/webview/word.css
+!out/webview/pdf_viewer.css
+!out/webview/pdf.worker.js
+!out/webview/images/**
+!out/webview/cmaps/**
+!out/webview/standard_fonts/**
 
 .vscode/
 .github/
@@ -27,3 +34,8 @@ media/*.svg
 !media/activity.svg
 **/*.map
 *.vsix
+
+# local helpers
+switch_to_margin_memo.py
+*.cmd
+등록_절차.md

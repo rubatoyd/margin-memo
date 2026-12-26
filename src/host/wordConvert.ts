@@ -7,6 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { spawn } from 'child_process';
 import { fixFonts, splitBold } from '../core/fixFonts.js';
+import { withoutHwpxMemos } from '../core/hwpxMemos.js';
 import { tr } from '../core/l10n.js';
 
 const KEEP = 30;          // laid-out documents kept on disk
@@ -59,6 +60,18 @@ function _prune(dir: string): void {
     .map((f) => ({ f: path.join(dir, f), t: fs.statSync(path.join(dir, f)).mtimeMs }))
     .sort((a, b) => b.t - a.t);
   for (const { f } of files.slice(KEEP)) { try { fs.unlinkSync(f); } catch { /* in use */ } }
+  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.same'))) {
+    const p = path.join(dir, f);
+    try { if (!fs.existsSync(path.join(dir, `${fs.readFileSync(p, 'utf8')}.pdf`))) fs.unlinkSync(p); } catch { /* in use */ }
+  }
+}
+
+const _key = (ext: string, data: Buffer): string => crypto.createHash('sha1').update(VERSION).update(ext).update(data).digest('hex');
+/** The layout of a document that differs from another in its memos only is that of the other. */
+const _laid = (dir: string, key: string): string => { try { return fs.readFileSync(path.join(dir, `${key}.same`), 'utf8'); } catch { return key; } };
+export function keepLayout(ext: string, before: Buffer, after: Buffer, dir: string): void {
+  const [old, now] = [_laid(dir, _key(ext, before)), _key(ext, after)];
+  if (old !== now && fs.existsSync(path.join(dir, `${old}.pdf`))) fs.writeFileSync(path.join(dir, `${now}.same`), old);
 }
 
 /** Path of the PDF of `file`. The same content is laid out only once; `slow` is called when it has to be laid out now. */
@@ -74,7 +87,7 @@ export async function officeToPdf(file: string, cacheDir: string, scriptDir: str
   if (hwp && !['504b0304', 'd0cf11e0'].includes(data.toString('hex', 0, 4)) && !data.toString('latin1', 0, 17).startsWith('HWP Document File')) {
     throw new Error(tr('This is not a Hangul document, or it is damaged.', '한글 문서가 아니거나 손상된 파일입니다.'));
   }
-  const key = crypto.createHash('sha1').update(VERSION).update(ext).update(data).digest('hex');
+  const key = _laid(cacheDir, _key(ext, data));
   const out = path.join(cacheDir, `${key}.pdf`);
   if (!fs.existsSync(out)) slow?.();
   let ended: Promise<void> = Promise.resolve();
@@ -85,7 +98,9 @@ export async function officeToPdf(file: string, cacheDir: string, scriptDir: str
     try {
       const src = path.join(tmp, `in${ext}`);
       const pdf = path.join(tmp, 'out.pdf');
-      fs.writeFileSync(src, data);
+      let plain = data;
+      if (ext === '.hwpx') { try { plain = withoutHwpxMemos(data); } catch (e) { console.warn('[margin-memo] memos left in the layout:', e); } }
+      fs.writeFileSync(src, plain);
       const run = _export(path.join(scriptDir, hwp ? 'convert-hwp.ps1' : 'convert.ps1'), hwp ? tr('Hancom Hwp', '한글') : 'Microsoft Word', src, pdf);
       ended = run.ended;
       await run.written;

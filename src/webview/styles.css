@@ -611,3 +611,6 @@ body.toc.has-toc #toc { display: block; }
 ::highlight(cmt-draft) { background-color: rgba(150, 150, 150, 0.3); }
 ::highlight(cmt-find) { background-color: var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.33)); }
 ::highlight(cmt-find-cur) { background-color: var(--vscode-editor-findMatchBackground, rgba(248, 196, 0, 0.6)); }
+
+/* A memo somebody else wrote, in a PDF, Word or Hangul file */
+.gutter-card-author { font-size: 0.75em; font-weight: 600; opacity: 0.7; margin-bottom: 2px; }

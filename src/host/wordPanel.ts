@@ -1,17 +1,21 @@
 // src/host/wordPanel.ts
-// PDF files, and Word and Hangul documents as their own programs lay them out, with memos in the margin. Read-only.
+// PDF files, and Word and Hangul documents as their own programs lay them out, with memos in the margin.
+// The text is read-only. Memos go into the file itself, in its own format; where that cannot be, into a
+// memo file beside it.
 
 import * as crypto from 'crypto';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import type { CommentAnchor, Sidecar } from '../core/types.js';
+import type { Comment, CommentAnchor, MemoEdit, Sidecar } from '../core/types.js';
 import { createComment, deleteComment, updateComment } from '../core/comment.js';
 import { tr } from '../core/l10n.js';
 import { memoWidth } from '../core/memoWidth.js';
 import { getSidecarPath, readSidecar, writeSidecar } from '../core/sidecar.js';
 import { prepareWorkspace } from './gitignore.js';
-import { officeToPdf } from './wordConvert.js';
+import { backup, editMemos, holdsMemos, memosIn, step, whyNot, type Step } from './memoFile.js';
+import { keepLayout, officeToPdf } from './wordConvert.js';
 
 export const WORD_VIEW = 'marginMemo.word';
 export const PDF_VIEW = 'marginMemo.pdf';
@@ -30,11 +34,14 @@ export const isPdfFile = (p: string): boolean => /\.pdf$/i.test(p);
 /** The editor for a file shown page by page; undefined for Markdown. */
 export const pagedView = (p: string): string | undefined => (isPdfFile(p) ? PDF_VIEW : isWordFile(p) ? WORD_VIEW : isHwpFile(p) ? HWP_VIEW : undefined);
 
+const stamp = (s: fs.Stats): string => `${s.mtimeMs}-${s.size}`;
+
 type Msg = { type: string; [key: string]: unknown };
-interface Place { id: string; page: number; heading: string }
+type Spot = Comment['spot'];
+/** What a change did, to take it back. */
+interface Past { sidecar?: { before: Sidecar; after: Sidecar }; undo?: Step; redo?: Step }
 
 export class WordPanel {
-  private static readonly _open = new Set<WordPanel>();
   private readonly _file: string;
   private readonly _sidecar: string;
   private readonly _cache: vscode.Uri;
@@ -48,15 +55,13 @@ export class WordPanel {
   private _early: ReturnType<WordPanel['_read']> | undefined;
   private _slow = false;
   private _listening = false;
-  private _undo: Sidecar[] = [];
-  private _redo: Sidecar[] = [];
+  private _undo: Past[] = [];
+  private _redo: Past[] = [];
+  /** The file as we last wrote it, not to be taken for a change from outside. */
+  private _own = '';
+  private _saved = false;
   /** Messages change the memo file one after another. */
   private _work: Promise<void> = Promise.resolve();
-
-  /** Show the memo files as they are now (after a command deleted memos). */
-  static async refresh(): Promise<void> {
-    await Promise.all([...WordPanel._open].map((p) => p._sendMemos()));
-  }
 
   private static _log: vscode.LogOutputChannel | undefined;
 
@@ -83,7 +88,7 @@ export class WordPanel {
     });
     // Polling: file events are unreliable on cloud drives.
     const onDoc = (a: fs.Stats, b: fs.Stats): void => {
-      if (a.mtimeMs === b.mtimeMs && a.size === b.size) return;
+      if ((a.mtimeMs === b.mtimeMs && a.size === b.size) || stamp(b) === this._own) return;
       if (this._timer) clearTimeout(this._timer);
       this._timer = setTimeout(() => { void this._load(); }, 600);
     };
@@ -92,14 +97,12 @@ export class WordPanel {
       fs.watchFile(this._file, { interval: 1000 }, onDoc);
       fs.watchFile(this._sidecar, { interval: 1000 }, onMemos);
     }
-    WordPanel._open.add(this);
     _panel.onDidDispose(() => {
       this._closed = true;
       if (this._timer) clearTimeout(this._timer);
       fs.unwatchFile(this._file, onDoc);
       fs.unwatchFile(this._sidecar, onMemos);
       sub.dispose();
-      WordPanel._open.delete(this);
     });
     if (_uri.scheme === 'file') {
       this._early = this._read();
@@ -116,7 +119,7 @@ export class WordPanel {
     let version = '';
     if (isPdfFile(pdf)) {
       const s = await fs.promises.stat(pdf);
-      version = `|${s.mtimeMs}-${s.size}`;
+      version = `|${stamp(s)}`;
     } else {
       pdf = await officeToPdf(this._file, this._cache.fsPath, vscode.Uri.joinPath(this._context.extensionUri, 'media', 'word').fsPath, () => { this._slow = true; void this._showLast(); });
       this._slow = false;
@@ -147,6 +150,8 @@ export class WordPanel {
       this._early = undefined;
       const { key, data } = await (early ?? this._read());
       if (n !== this._seq) return;
+      // Memos first: the pages are drawn without the marks that ours replace.
+      await this._sendMemos(isPdfFile(this._file) && data ? Buffer.from(data.buffer, data.byteOffset, data.length) : undefined);
       if (!data) { this._post({ type: 'idle' }); return; }
       this._shown = key;
       this._post({ type: 'pdf', data });
@@ -159,19 +164,110 @@ export class WordPanel {
     }
   }
 
-  private async _sendMemos(): Promise<void> {
+  private async _sendMemos(data?: Buffer): Promise<void> {
     const { comments } = await readSidecar(this._sidecar);
-    this._post({ type: 'memos', comments });
+    const inside = holdsMemos(this._file) ? memosIn(this._file, data ?? await fs.promises.readFile(this._file)) : [];
+    this._post({ type: 'memos', comments: [...inside, ...comments], me: this._author() });
   }
 
-  private async _change(make: (s: Sidecar) => Sidecar): Promise<void> {
+  private _author(): string {
+    return vscode.workspace.getConfiguration('marginMemo').get<string>('author')?.trim() || os.userInfo().username;
+  }
+
+  private _app(): string { return isPdfFile(this._file) ? tr('another program', '다른 프로그램') : isHwpFile(this._file) ? tr('Hwp', '한글') : 'Word'; }
+
+  private _keep(p: Past): void {
+    this._undo.push(p);
+    // Each step of a Word or Hangul file holds the file.
+    while (this._undo.length > (p.undo?.bytes ? 30 : 200)) this._undo.shift();
+    this._redo = [];
+  }
+
+  /** After the file was written by us: it is not new, and its layout is the one on the screen. */
+  private async _wrote(before: Buffer, after: Buffer): Promise<void> {
+    const s = await fs.promises.stat(this._file);
+    this._own = stamp(s);
+    if (isPdfFile(this._file)) this._shown = `${this._file}|${this._own}`;
+    else keepLayout(path.extname(this._file).toLowerCase(), before, after, this._cache.fsPath);
+  }
+
+  /** Change memos in the file. */
+  private async _inside(edit: MemoEdit, sidecar?: Past['sidecar']): Promise<void> {
+    const data = await fs.promises.readFile(this._file);
+    if (!this._saved) await backup(this._file, data, vscode.Uri.joinPath(this._context.globalStorageUri, 'backup').fsPath);
+    const { after, undo, redo } = await editMemos(this._file, data, edit);
+    this._saved = true;
+    await this._wrote(data, after);
+    this._keep({ undo, redo, sidecar });
+    if (sidecar) await writeSidecar(this._sidecar, sidecar.after);
+    await this._sendMemos(after);
+  }
+
+  /** Change memos in the memo file beside the document. */
+  private async _beside(make: (s: Sidecar) => Sidecar): Promise<void> {
     const before = await readSidecar(this._sidecar);
     const after = make(before);
     await prepareWorkspace(this._sidecar);
     await writeSidecar(this._sidecar, after);
-    this._undo.push(before);
-    if (this._undo.length > 200) this._undo.shift();
-    this._redo = [];
+    this._keep({ sidecar: { before, after } });
+    await this._sendMemos();
+  }
+
+  private async _add(anchor: CommentAnchor, body: string, spot: Spot, spots: Record<string, Spot>): Promise<void> {
+    const memo = createComment(anchor, body);
+    if (holdsMemos(this._file)) {
+      const author = this._author();
+      const one = { anchor, body, createdAt: memo.createdAt, author, spot };
+      const before = await readSidecar(this._sidecar);
+      // Memos of earlier versions, kept beside the file, go into it along with this one where they have a place.
+      const old = before.comments.filter((c) => !isPdfFile(this._file) || spots[c.id]);
+      const move = old.map((c) => ({ anchor: c.anchor, body: c.body, createdAt: c.createdAt, author, spot: spots[c.id] }));
+      try {
+        if (old.length) {
+          try {
+            await this._inside({ add: [...move, one] }, { before, after: { ...before, comments: before.comments.filter((c) => !old.includes(c)) } });
+            return;
+          } catch (e) { WordPanel._log?.warn(`earlier memos not moved: ${String(e)}`); }
+        }
+        await this._inside({ add: [one] });
+        return;
+      } catch (e) {
+        WordPanel._log?.warn(`${path.basename(this._file)}: ${String(e)}`);
+        void vscode.window.showWarningMessage(`${whyNot(e, this._app())} ${tr('The memo was kept in a memo file beside the document.', '메모는 문서 옆의 메모 파일에 보관했습니다.')}`);
+      }
+    }
+    await this._beside((s) => ({ ...s, comments: [...s.comments, memo] }));
+  }
+
+  /** Change or delete a memo where it is. */
+  private async _change(id: string, edit: MemoEdit, make: (s: Sidecar) => Sidecar): Promise<void> {
+    if ((await readSidecar(this._sidecar)).comments.some((c) => c.id === id)) { await this._beside(make); return; }
+    try { await this._inside(edit); } catch (e) {
+      WordPanel._log?.warn(`${path.basename(this._file)}: ${String(e)}`);
+      void vscode.window.showErrorMessage(`${tr('The memo was not changed.', '메모를 바꾸지 못했습니다.')} ${whyNot(e, this._app())}`);
+      await this._sendMemos();
+    }
+  }
+
+  private async _back(forth: boolean): Promise<void> {
+    const [from, to] = forth ? [this._redo, this._undo] : [this._undo, this._redo];
+    const p = from[from.length - 1];
+    if (!p) return;
+    const s = forth ? p.redo : p.undo;
+    try {
+      if (s) {
+        const now = await fs.promises.readFile(this._file);
+        if (stamp(await fs.promises.stat(this._file)) !== this._own) throw new Error('changed');
+        await this._wrote(now, await step(this._file, now, s));
+      }
+      if (p.sidecar) await writeSidecar(this._sidecar, forth ? p.sidecar.after : p.sidecar.before);
+      from.pop();
+      to.push(p);
+    } catch (e) {
+      const changed = /changed/.test(String(e));
+      if (changed) { this._undo = []; this._redo = []; }
+      void vscode.window.showWarningMessage(changed ? tr('The file has changed since: the memo cannot be taken back.', '그 뒤에 파일이 바뀌어 되돌릴 수 없습니다.') : whyNot(e, this._app()));
+    }
     await this._sendMemos();
   }
 
@@ -181,7 +277,7 @@ export class WordPanel {
         this._times.ready ||= Date.now();
         this._shown = '';
         this._post({ type: 'view', view: this._views()[this._file] });
-        await this._sendMemos();
+        if (!isPdfFile(this._file)) await this._sendMemos().catch(() => undefined);   // a file that cannot be read is told by _load
         void this._load();
         this._listening = true;
         void this._showLast();
@@ -195,36 +291,13 @@ export class WordPanel {
       case 'reload': this._shown = ''; void this._load(); break;
       case 'addMemo': {
         const body = String(m['body'] ?? '').trim();
-        if (body) await this._change((s) => ({ ...s, comments: [...s.comments, createComment(m['anchor'] as CommentAnchor, body)] }));
+        if (body) await this._add(m['anchor'] as CommentAnchor, body, m['spot'] as Spot, (m['spots'] ?? {}) as Record<string, Spot>);
         break;
       }
-      case 'updateMemo': await this._change((s) => updateComment(s, String(m['id']), String(m['body']))); break;
-      case 'deleteMemo': await this._change((s) => deleteComment(s, String(m['id']))); break;
-      case 'undo':
-      case 'redo': {
-        const [from, to] = m.type === 'undo' ? [this._undo, this._redo] : [this._redo, this._undo];
-        const s = from.pop();
-        if (!s) break;
-        to.push(await readSidecar(this._sidecar));
-        await writeSidecar(this._sidecar, s);
-        await this._sendMemos();
-        break;
-      }
-      case 'places': {
-        // Page and heading go into the memo file, so that memos can be copied
-        // with their place while the document is closed.
-        const places = new Map((m['places'] as Place[]).map((p) => [p.id, p]));
-        const s = await readSidecar(this._sidecar);
-        let changed = false;
-        const comments = s.comments.map((c) => {
-          const p = places.get(c.id);
-          if (!p || (c.anchor.page === p.page && (c.anchor.heading ?? '') === p.heading)) return c;
-          changed = true;
-          return { ...c, anchor: { ...c.anchor, page: p.page, heading: p.heading } };
-        });
-        if (changed) await writeSidecar(this._sidecar, { ...s, comments });
-        break;
-      }
+      case 'updateMemo': await this._change(String(m['id']), { update: String(m['id']), body: String(m['body']) }, (s) => updateComment(s, String(m['id']), String(m['body']))); break;
+      case 'deleteMemo': await this._change(String(m['id']), { remove: String(m['id']) }, (s) => deleteComment(s, String(m['id']))); break;
+      case 'undo': await this._back(false); break;
+      case 'redo': await this._back(true); break;
       case 'view': {
         // Where each file was left; the ones not opened for longest are dropped.
         const { [this._file]: _old, ...rest } = this._views();
@@ -235,7 +308,6 @@ export class WordPanel {
         void vscode.window.showErrorMessage(tr('The PDF could not be saved. ', 'PDF를 저장하지 못했습니다. ') + (e instanceof Error ? e.message : String(e)));
       }); break;
       case 'pane': await savePane(this._context, m); break;
-      case 'copyMemos': await vscode.commands.executeCommand('marginMemo.copyFileComments', { resourceUri: this._uri }); break;
       case 'openWord': await vscode.env.openExternal(this._uri); break;
       case 'openOther': await vscode.commands.executeCommand('workbench.action.reopenWithEditor'); break;
       case 'link':

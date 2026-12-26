@@ -95,31 +95,52 @@ export class WordText {
     };
   }
 
-  /** Where a memo belongs now. `exact` is false when its text was rewritten and this is only near it. */
-  find(anchor: CommentAnchor): { from: number; to: number; exact: boolean } | null {
-    const text = squeeze(anchor.text);
-    const before = squeeze(anchor.contextBefore);
-    const after = squeeze(anchor.contextAfter);
-    if (!text || !this.key) return null;
-    // The stored place counts only while the words around it are the same too.
-    const o = anchor.sourceOffset;
-    const same = this.key.startsWith(text, o) && this.key.slice(0, o).endsWith(before.slice(-8));
-    const from = same ? o : relocateAnchor(this.key, { text, sourceOffset: -1, contextBefore: before, contextAfter: after });
-    if (from >= 0) return { from, to: from + text.length, exact: true };
+  find(anchor: CommentAnchor): Found | null { return findPlace(this.key, anchor); }
 
-    // Rewritten: short pieces of the old text and of its surroundings that occur
-    // once each point to a place; take the middle one.
-    const all = before + text + after;
-    const W = 8;
-    const hits: number[] = [];
-    for (let i = 0; i + W <= all.length; i++) {
-      const w = all.slice(i, i + W);
-      const at = this.key.indexOf(w);
-      if (at >= 0 && this.key.indexOf(w, at + 1) < 0) hits.push(at - i + before.length);
-    }
-    if (hits.length === 0) return null;
-    hits.sort((x, y) => x - y);
-    const near = Math.min(Math.max(hits[hits.length >> 1], 0), this.key.length - 1);
-    return { from: near, to: near + 1, exact: false };
+  /** The first character on a page or after it. */
+  first(page: number): number {
+    const k = this._page.findIndex((p) => p >= page);
+    return k < 0 ? this.key.length : k;
   }
+}
+
+/** `exact` is false when the text was rewritten; `whole` then tells that both ends of it were found. */
+export interface Found { from: number; to: number; exact: boolean; whole?: boolean }
+
+/** Where a memo belongs now in a text without white space. */
+export function findPlace(key: string, anchor: CommentAnchor): Found | null {
+  const text = squeeze(anchor.text);
+  const before = squeeze(anchor.contextBefore);
+  const after = squeeze(anchor.contextAfter);
+  if (!text || !key) return null;
+  // The stored place counts only while the words around it are the same too.
+  const o = anchor.sourceOffset;
+  const same = o >= 0 && key.startsWith(text, o) && key.slice(0, o).endsWith(before.slice(-8));
+  const at = (t: string, b: string, a: string): number => relocateAnchor(key, { text: t, sourceOffset: -1, contextBefore: b, contextAfter: a });
+  const from = same ? o : at(text, before, after);
+  if (from >= 0) return { from, to: from + text.length, exact: true };
+
+  // Something in the middle differs, such as a list number that one of the two texts does not have.
+  const n = Math.min(16, text.length >> 1);
+  if (n >= 4) {
+    const head = at(text.slice(0, n), before, text.slice(n, n + CONTEXT));
+    const tail = at(text.slice(-n), text.slice(-n - CONTEXT, -n), after);
+    const length = tail + n - head;
+    if (head >= 0 && tail > head && length > text.length / 2 && length < text.length * 1.5 + CONTEXT) return { from: head, to: tail + n, exact: false, whole: true };
+  }
+
+  // Rewritten: short pieces of the old text and of its surroundings that occur
+  // once each point to a place; take the middle one.
+  const all = before + text + after;
+  const W = 8;
+  const hits: number[] = [];
+  for (let i = 0; i + W <= all.length; i++) {
+    const w = all.slice(i, i + W);
+    const k = key.indexOf(w);
+    if (k >= 0 && key.indexOf(w, k + 1) < 0) hits.push(k - i + before.length);
+  }
+  if (hits.length === 0) return null;
+  hits.sort((x, y) => x - y);
+  const near = Math.min(Math.max(hits[hits.length >> 1], 0), key.length - 1);
+  return { from: near, to: near + 1, exact: false };
 }

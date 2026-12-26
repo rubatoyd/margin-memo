@@ -2,7 +2,7 @@
   "name": "margin-memo",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "publisher": "rubatoyd",
   "engines": {
     "vscode": "^1.90.0"
@@ -273,6 +273,17 @@
           "default": true,
           "scope": "resource",
           "markdownDescription": "%cfg.gitignore%"
+        },
+        "marginMemo.copyPrompt": {
+          "type": "string",
+          "default": "Please review all the comments below and make the necessary changes to the documents mentioned. Each comment is anchored to a specific text excerpt, with its line number and the nearest heading above it where they could be determined (line numbers refer to the file before any of these edits) — use the anchor to locate the passage in the documents and apply the suggested edits. If you identify any conflicts or contradictions in the direction of my comments, do not attempt to resolve them silently — instead, highlight the conflict and ask me open-ended questions so I can decide which direction to go. Edit only the passages the comments point to, and leave the rest of each document unchanged.",
+          "editPresentation": "multilineText",
+          "description": "%cfg.copyPrompt%"
+        },
+        "marginMemo.author": {
+          "type": "string",
+          "default": "",
+          "description": "%cfg.author%"
         }
       }
     }

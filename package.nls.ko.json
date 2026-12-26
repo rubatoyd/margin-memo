@@ -18,5 +18,7 @@
   "cfg.autoSaveDelay": "마지막 입력 뒤 저장할 때까지 기다리는 시간(밀리초)입니다.",
   "cfg.review": "AI 에이전트 등 미리보기 바깥에서 파일을 고치면 바뀐 낱말을 표시하고, 하나씩 수락하거나 거절하게 합니다.",
   "cfg.hide": "메모 파일(`.이름.md.comments.json`)과 `CommentRevisions` 폴더를 탐색기에서 숨깁니다. 첫 메모를 저장할 때 작업 영역의 `files.exclude` 설정에 적용합니다.",
-  "cfg.gitignore": "git 저장소에서 첫 메모를 저장할 때 메모 파일과 `CommentRevisions` 폴더를 `.gitignore`에 넣습니다."
+  "cfg.gitignore": "git 저장소에서 첫 메모를 저장할 때 메모 파일과 `CommentRevisions` 폴더를 `.gitignore`에 넣습니다.",
+  "cfg.copyPrompt": "마크다운 파일의 메모를 복사할 때 맨 앞에 붙는 요청문입니다. 마음대로 고칠 수 있고, 비우면 메모만 복사합니다.",
+  "cfg.author": "PDF, Word, 한글 파일의 메모에 적는 이름입니다. 파일을 받는 사람에게도 보입니다. 비우면 이 PC의 사용자 이름을 씁니다."
 }

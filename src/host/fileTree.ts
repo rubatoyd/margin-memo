@@ -21,7 +21,7 @@ export class MarkdownItem extends vscode.TreeItem {
         arguments: [resourceUri],
       };
       this.iconPath = new vscode.ThemeIcon(/\.pdf$/i.test(resourceUri.fsPath) ? 'file-pdf' : resourceUri.fsPath.endsWith('.md') ? 'markdown' : 'file');
-      this.contextValue = 'markdownFile';
+      if (resourceUri.fsPath.endsWith('.md')) this.contextValue = 'markdownFile';
     }
     this.tooltip = resourceUri.fsPath;
   }

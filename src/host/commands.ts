@@ -13,7 +13,7 @@ import { tr } from '../core/l10n.js';
 import { clearSidecar, getSidecarPath, readSidecar } from '../core/sidecar.js';
 import { prepareWorkspace } from './gitignore.js';
 import { CommentPreviewPanel } from './previewPanel.js';
-import { WordPanel, pagedView } from './wordPanel.js';
+import { pagedView } from './wordPanel.js';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -25,7 +25,6 @@ function mdFilenameFromSidecar(sidecarFsPath: string): string {
 
 /** markdown text for location info in the prompt; undefined if unreadable. */
 function readSourceIfAny(mdFsPath: string): string | undefined {
-  if (pagedView(mdFsPath)) return undefined;
   try {
     return fs.readFileSync(mdFsPath, 'utf8');
   } catch {
@@ -33,14 +32,12 @@ function readSourceIfAny(mdFsPath: string): string | undefined {
   }
 }
 
-/** Word documents and PDF files: the Markdown file of the same name beside it or one folder up. */
-function markdownOrigin(file: string): string | undefined {
-  if (!pagedView(file)) return undefined;
-  const dir = path.dirname(file);
-  const name = `${path.basename(file, path.extname(file))}.md`;
-  const found = [path.join(dir, name), path.join(path.dirname(dir), name)].find((p) => fs.existsSync(p));
-  return found && vscode.workspace.asRelativePath(found);
+/** Memo files of Markdown documents. Memos of the other kinds are their readers' own, not a request to an agent. */
+async function markdownSidecars(): Promise<vscode.Uri[]> {
+  return (await vscode.workspace.findFiles('**/.*.comments.json', null)).filter((u) => !pagedView(mdFilenameFromSidecar(u.fsPath)));
 }
+
+const preamble = (): string | undefined => vscode.workspace.getConfiguration('marginMemo').get<string>('copyPrompt');
 
 // ── marginMemo.copyAndSave ───────────────────────────────────────────────────────
 
@@ -54,7 +51,7 @@ export async function copyAndSave(): Promise<void> {
   const workspaceRoot = workspaceFolders[0].uri.fsPath;
 
   // Find all sidecar files in the workspace
-  const sidecarUris = await vscode.workspace.findFiles('**/.*.comments.json', null);
+  const sidecarUris = await markdownSidecars();
 
   // For each sidecar, read comments only (no .md file content needed)
   const fileInputs = await Promise.all(
@@ -65,7 +62,6 @@ export async function copyAndSave(): Promise<void> {
         filename,
         comments: sidecar.comments,
         source: readSourceIfAny(path.join(path.dirname(uri.fsPath), filename)),
-        madeFrom: markdownOrigin(path.join(path.dirname(uri.fsPath), filename)),
       };
     }),
   );
@@ -77,7 +73,7 @@ export async function copyAndSave(): Promise<void> {
     return;
   }
 
-  const prompt = assembleReviewPrompt(fileInputs);
+  const prompt = assembleReviewPrompt(fileInputs, preamble());
 
   // Write revision file
   const revisionsDir = path.join(workspaceRoot, 'CommentRevisions');
@@ -143,9 +139,8 @@ export async function copyFileComments(item: { resourceUri: vscode.Uri }): Promi
       filename: path.basename(mdFilePath),
       comments: sidecar.comments,
       source: readSourceIfAny(mdFilePath),
-      madeFrom: markdownOrigin(mdFilePath),
     },
-  ]);
+  ], preamble());
 
   const revisionsDir = path.join(workspaceRoot, 'CommentRevisions');
   let revisionPath: string;
@@ -187,7 +182,6 @@ export async function deleteFileComments(item: { resourceUri: vscode.Uri }): Pro
 
   await clearSidecar(getSidecarPath(mdFilePath));
   await CommentPreviewPanel.refresh();
-  await WordPanel.refresh();
 
   vscode.window.showInformationMessage(tr(`Deleted all memos in ${filename}.`, `${filename}의 메모를 모두 지웠습니다.`));
 }
@@ -197,8 +191,8 @@ export async function deleteFileComments(item: { resourceUri: vscode.Uri }): Pro
 export async function deleteAllComments(): Promise<void> {
   const del = tr('Delete All', '모두 지우기');
   const answer = await vscode.window.showWarningMessage(
-    tr('Delete all memos in all files? This cannot be undone. Copy and save them first if you need them.',
-      '모든 파일의 메모를 다 지울까요? 되살릴 수 없습니다. 필요하면 먼저 복사해 저장하세요.'),
+    tr('Delete the memos of all Markdown files? This cannot be undone. Copy and save them first if you need them.',
+      '모든 마크다운 파일의 메모를 다 지울까요? 되살릴 수 없습니다. 필요하면 먼저 복사해 저장하세요.'),
     { modal: true },
     del,
   );
@@ -207,13 +201,12 @@ export async function deleteAllComments(): Promise<void> {
     return;
   }
 
-  const sidecarUris = await vscode.workspace.findFiles('**/.*.comments.json', null);
+  const sidecarUris = await markdownSidecars();
 
   await Promise.all(sidecarUris.map((uri) => clearSidecar(uri.fsPath)));
 
   // Refresh the active preview so highlights and gutter cards disappear immediately
   await CommentPreviewPanel.refresh();
-  await WordPanel.refresh();
 
   vscode.window.showInformationMessage(
     tr(`Deleted all memos (${sidecarUris.length} files).`, `메모를 모두 지웠습니다(파일 ${sidecarUris.length}개).`),

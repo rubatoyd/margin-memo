@@ -7,9 +7,6 @@ export interface CommentAnchor {
   sourceOffset: number;
   contextBefore: string;
   contextAfter: string;
-  /** Word and PDF files: 1-based page and nearest heading, as last laid out. */
-  page?: number;
-  heading?: string;
 }
 
 export interface Comment {
@@ -17,7 +14,20 @@ export interface Comment {
   anchor: CommentAnchor;
   body: string;
   createdAt: string; // ISO 8601
+  /** Set for a memo kept inside a PDF, Word or Hangul file, in the format of that file. */
+  native?: true;
+  author?: string;
+  /** PDF: where it is. 1-based page, and four corners (8 numbers) for each stretch of a line. */
+  spot?: { page: number; quads: number[][] };
+  /** PDF: its own mark is replaced by ours. */
+  covered?: true;
 }
+
+/** A change to the memos inside a file. */
+export type MemoEdit =
+  | { add: Array<{ anchor: CommentAnchor; body: string; createdAt: string; author: string; spot?: Comment['spot'] }> }
+  | { update: string; body: string }
+  | { remove: string };
 
 export interface Sidecar {
   version: 1;

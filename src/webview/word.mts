@@ -6,7 +6,7 @@ import './pdfGlobal.mjs';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { EventBus, PDFFindController, PDFLinkService, PDFViewer } from 'pdfjs-dist/legacy/web/pdf_viewer.mjs';
 import { setLanguage, tr } from '../core/l10n.js';
-import { WordText } from '../core/wordText.js';
+import { WordText, type Found as Place_ } from '../core/wordText.js';
 import { markMargins, paragraphs, wordsOf, type PlacedRun } from '../core/paragraphs.js';
 import { memoListHead } from './memoList.js';
 import { memoPane } from './memoPane.js';
@@ -86,7 +86,7 @@ const gutter = $('gutter');
 const bus = new EventBus();
 const links = new PDFLinkService({ eventBus: bus });
 const finder = new PDFFindController({ eventBus: bus, linkService: links });
-const viewer = new PDFViewer({ annotationMode: pdfjsLib.AnnotationMode.ENABLE, container, viewer: viewerEl, eventBus: bus, linkService: links, findController: finder });
+const viewer = new PDFViewer({ annotationMode: pdfjsLib.AnnotationMode.ENABLE_STORAGE, container, viewer: viewerEl, eventBus: bus, linkService: links, findController: finder });
 links.setViewer(viewer);
 
 // PDFViewer draws one page ahead. Draw a few more, so that scrolling does not meet empty pages;
@@ -147,12 +147,13 @@ const worker = fetch(document.body.dataset['worker'] as string).then((r) => { if
 
 /** Same runs, in the same order, as the text layer PDFViewer draws. */
 async function readPage(page: pdfjsLib.PDFPageProxy): Promise<Run[]> {
-  const { items } = await page.getTextContent({ includeMarkedContent: true, disableNormalization: true });
+  const { items, styles } = await page.getTextContent({ includeMarkedContent: true, disableNormalization: true });
   const runs: Run[] = [];
   const marks: boolean[] = [];
   for (const it of items) {
     if ('str' in it) {
-      runs.push({ str: it.str, eol: it.hasEOL, artifact: marks.includes(true), x: it.transform[4], y: it.transform[5], h: it.height || Math.hypot(it.transform[2], it.transform[3]), w: it.width });
+      runs.push({ str: it.str, eol: it.hasEOL, artifact: marks.includes(true), x: it.transform[4], y: it.transform[5], h: it.height || Math.hypot(it.transform[2], it.transform[3]), w: it.width, font: styles[it.fontName]?.fontFamily,
+        ...(Math.abs(it.transform[1]) > 0.01 * Math.abs(it.transform[0]) || it.transform[0] < 0 ? { dir: [it.transform[0], it.transform[1]].map((n) => n / Math.hypot(it.transform[0], it.transform[1])) as [number, number] } : {}) });
     } else if (it.type === 'endMarkedContent') marks.pop();
     else marks.push((it as unknown as { tag?: string }).tag === 'Artifact');
   }
@@ -230,6 +231,7 @@ async function load(data: Uint8Array): Promise<void> {
   });
   const old = doc;
   const next: Loaded = { pdf, pages: [], text: new WordText([]), heads: [], labels: null, ready: false, gaps: new Map() };
+  cover(pdf);
   const show = (): void => {
     if (old) keep = place();
     doc = next;
@@ -257,7 +259,7 @@ async function load(data: Uint8Array): Promise<void> {
   Object.assign(next, { pages, text: new WordText(pages), heads: await readHeads(pdf, pages), labels: await pdf.getPageLabels().catch(() => null), ready: true });
   if (old) { show(); void old.pdf.destroy(); }
   drawToc();
-  sendPlaces();
+  locate();
   if (!old) {
     vscode.postMessage({ type: 'timing', start: Math.round(performance.timeOrigin), got, shown, text: Date.now(), pages: pdf.numPages });
     viewer.update();
@@ -318,6 +320,7 @@ bus.on('scalechanging', (e: { scale: number }) => {
   remember();
 });
 bus.on('pagechanging', (e: { pageNumber: number }) => { $<HTMLInputElement>('w-page').value = String(e.pageNumber); });
+bus.on('pagerendered', (e: { pageNumber: number }) => { paint(e.pageNumber - 1); });
 bus.on('textlayerrendered', (e: { pageNumber: number }) => { paint(e.pageNumber - 1); });
 new ResizeObserver(() => { if (doc) applyFit(); layout(); }).observe(container);
 
@@ -358,41 +361,104 @@ function markToc(): void {
 // ── Memos: where they are ─────────────────────────────────────────────────────
 
 let memos: Comment[] = [];
-interface Found { from: number; to: number; exact: boolean }
+let me = '';
+interface Found extends Place_ { /** PDF: the place itself, for a memo of the file */ spot?: NonNullable<Comment['spot']> }
 const found = new Map<string, Found>();
 let selected = '';
 let draft: Found | null = null;
 
 function locate(): void {
   found.clear();
-  if (!doc?.ready) return;
-  for (const m of memos) { const f = doc.text.find(m.anchor); if (f) found.set(m.id, f); }
+  if (!doc) return;
+  for (const m of memos) {
+    const f = m.spot ? { ...under(doc, m.spot), spot: m.spot } : doc.ready ? doc.text.find(m.anchor) : null;
+    if (!f) continue;
+    found.set(m.id, f);
+    if (m.spot && doc.ready) m.anchor.text = doc.text.text(f.from, f.to);
+  }
+}
+
+/** Do not let PDF.js draw what is shown as a memo. */
+function cover(pdf: pdfjsLib.PDFDocumentProxy): void {
+  const ids = memos.filter((m) => m.covered).map((m) => m.id);
+  for (const id of ids) pdf.annotationStorage.setValue(id, { noView: true });
+  let css = document.getElementById('covered');
+  if (!css) { css = document.createElement('style'); css.id = 'covered'; document.head.appendChild(css); }
+  css.textContent = ['.popupAnnotation', ...ids.map((id) => `[data-annotation-id="${id}"]`)].join(',') + '{display:none!important}';
+}
+
+const pen = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
+/** The share of a run before its character `off`, as the text layer places it. */
+function share(r: Run, off: number): number {
+  if (off <= 0) return 0;
+  if (off >= r.str.length) return 1;
+  pen.font = `100px ${r.font ?? 'sans-serif'}`;
+  return pen.measureText(r.str.slice(0, off)).width / (pen.measureText(r.str).width || 1);
+}
+/** Corners of a stretch of a run: upper left, upper right, lower left, lower right. */
+function corners(r: Run, a: number, b: number): number[] {
+  const [c, s] = r.dir ?? [1, 0];
+  const at = (along: number, up: number): number[] => [r.x + c * along * r.w - s * up * r.h, r.y + s * along * r.w + c * up * r.h];
+  return [...at(a, 0.86), ...at(b, 0.86), ...at(a, -0.2), ...at(b, -0.2)];
+}
+/** Where a stretch of text is on its first page; an annotation cannot go on to the next one. */
+function spotOf(d: Loaded, f: Found): Comment['spot'] {
+  const all = d.text.runs(f.from, f.to);
+  const page = all[0]?.page;
+  const quads: number[][] = [];
+  let last: Run | null = null;
+  for (const r of all) {
+    if (r.page !== page) break;
+    const run = d.pages[page][r.run];
+    const q = corners(run, share(run, r.off), share(run, r.end));
+    const p = quads[quads.length - 1];
+    // Pieces of one line make one stretch.
+    if (p && last && !run.dir && !last.dir && Math.abs(last.y - run.y) < 0.1 * run.h && Math.abs(last.h - run.h) < 0.1 * run.h && q[0] >= p[2] - 1 && q[0] - p[2] < run.h) { [p[2], p[3], p[6], p[7]] = [q[2], q[3], q[6], q[7]]; } else quads.push(q);
+    last = run;
+  }
+  return quads.length ? { page: page + 1, quads } : undefined;
+}
+/** The text under a mark. */
+function under(d: Loaded, spot: NonNullable<Comment['spot']>): Found {
+  const page = spot.page - 1;
+  const boxes = spot.quads.map((q) => [Math.min(q[0], q[2], q[4], q[6]), Math.max(q[0], q[2], q[4], q[6]), Math.min(q[1], q[3], q[5], q[7]), Math.max(q[1], q[3], q[5], q[7])]);
+  let from = -1;
+  let to = -1;
+  (d.pages[page] ?? []).forEach((r, i) => {
+    if (r.artifact || !r.str.trim()) return;
+    const whole = corners(r, 0, 1);
+    const mid = (q: number[], k: number): number => (q[k] + q[k + 2] + q[k + 4] + q[k + 6]) / 4;
+    if (!boxes.some((b) => Math.max(whole[0], whole[2]) > b[0] && Math.min(whole[0], whole[2]) < b[1] && Math.max(whole[1], whole[3]) > b[2] && Math.min(whole[5], whole[7]) < b[3])) return;
+    for (let k = 0; k < r.str.length; k++) {
+      if (/\s/.test(r.str[k])) continue;
+      const q = corners(r, share(r, k), share(r, k + 1));
+      const [x, y] = [mid(q, 0), mid(q, 1)];
+      if (!boxes.some((b) => x > b[0] && x < b[1] && y > b[2] && y < b[3])) continue;
+      const at = d.text.at(page, i, k);
+      if (at < 0) continue;
+      if (from < 0) from = at;
+      to = at + 1;
+    }
+  });
+  const here = from < 0 ? d.text.first(page) : from;
+  return { from: here, to: from < 0 ? here : to, exact: true };
 }
 
 const pane = memoPane(vscode, () => { if (doc) applyFit(); layout(); hideOffer(); });
 
-function headingAt(at: number): string {
-  if (!doc) return '';
-  const s = doc.text.spot(at);
-  const y = doc.pages[s.page][s.run].y;
-  let title = '';
-  for (const h of doc.heads) if (h.page < s.page || (h.page === s.page && h.y >= y)) title = h.title;
-  return title;
-}
-
-function sendPlaces(): void {
-  locate();
-  if (!doc?.ready) return;
-  const places = [...found].map(([id, f]) => ({ id, page: (doc as Loaded).text.spot(f.from).page + 1, heading: headingAt(f.from) }));
-  if (places.length) vscode.postMessage({ type: 'places', places });
-}
-
-interface PageView { div: HTMLDivElement; viewport: { convertToViewportPoint(x: number, y: number): number[] }; _textHighlighter?: { textDivs?: HTMLElement[] } }
+interface PageView { div: HTMLDivElement; viewport: { width: number; height: number; convertToViewportPoint(x: number, y: number): number[] }; _textHighlighter?: { textDivs?: HTMLElement[] } }
 const pageView = (p: number): PageView | undefined => viewer.getPageView(p) as PageView | undefined;
 const textDivs = (p: number): HTMLElement[] => pageView(p)?._textHighlighter?.textDivs ?? [];
 
 /** Distance of a passage from the top of the scrolled area. */
-function topOf(at: number): { top: number; left: number } {
+function topOf({ from: at, spot }: Found): { top: number; left: number } {
+  if (spot) {
+    const v = pageView(spot.page - 1);
+    if (!v) return { top: 0, left: 0 };
+    const o = offsetIn(v.div);
+    const points = [0, 2, 4, 6].map((k) => v.viewport.convertToViewportPoint(spot.quads[0][k], spot.quads[0][k + 1]));
+    return { top: o.top + v.div.clientTop + Math.min(...points.map((p) => p[1])), left: o.left + Math.min(...points.map((p) => p[0])) };
+  }
   const s = (doc as Loaded).text.spot(at);
   const run = (doc as Loaded).pages[s.page][s.run];
   const v = pageView(s.page);
@@ -420,33 +486,44 @@ function paint(p: number): void {
   if (!v || !doc) return;
   v.div.querySelectorAll('.memo-mark').forEach((e) => e.remove());
   const divs = textDivs(p);
-  if (divs.length === 0) return;
   const box = v.div.getBoundingClientRect();
   const w = v.div.clientWidth;
   const h = v.div.clientHeight;
+  const add = (f: Found, id: string, left: number, top: number, wide: number, high: number): void => {
+    const m = document.createElement('div');
+    m.className = `memo-mark${f.exact || f.whole ? '' : ' memo-mark--near'}${id ? '' : ' memo-mark--draft'}${id && id === selected ? ' memo-mark--on' : ''}`;
+    m.dataset['id'] = id;
+    // Shares of the page: they stay right while a zoom is being drawn.
+    m.style.left = `${left * 100}%`;
+    m.style.top = `${top * 100}%`;
+    m.style.width = `${wide * 100}%`;
+    m.style.height = `${high * 100}%`;
+    v.div.appendChild(m);
+  };
   const draw = (f: Found, id: string): void => {
+    if (f.spot) {
+      if (f.spot.page - 1 !== p) return;
+      for (const q of f.spot.quads) {
+        const points = [0, 2, 4, 6].map((k) => v.viewport.convertToViewportPoint(q[k], q[k + 1]));
+        const [xs, ys] = [points.map((c) => c[0] / v.viewport.width), points.map((c) => c[1] / v.viewport.height)];
+        add(f, id, Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+      }
+      return;
+    }
     for (const r of (doc as Loaded).text.runs(f.from, f.to)) {
       if (r.page !== p || !divs[r.run]?.isConnected) continue;
       const range = document.createRange();
       range.setStart(...domPoint(divs[r.run], r.off));
       range.setEnd(...domPoint(divs[r.run], r.end));
       for (const c of Array.from(range.getClientRects())) {
-        const m = document.createElement('div');
-        m.className = `memo-mark${f.exact ? '' : ' memo-mark--near'}${id ? '' : ' memo-mark--draft'}${id && id === selected ? ' memo-mark--on' : ''}`;
-        m.dataset['id'] = id;
-        // Shares of the page: they stay right while a zoom is being drawn.
-        m.style.left = `${(c.left - box.left - v.div.clientLeft) / w * 100}%`;
-        m.style.top = `${(c.top - box.top - v.div.clientTop) / h * 100}%`;
-        m.style.width = `${c.width / w * 100}%`;
-        m.style.height = `${c.height / h * 100}%`;
-        v.div.appendChild(m);
+        add(f, id, (c.left - box.left - v.div.clientLeft) / w, (c.top - box.top - v.div.clientTop) / h, c.width / w, c.height / h);
       }
     }
   };
   for (const [id, f] of found) draw(f, id);
   if (draft) draw(draft, '');
 }
-function paintAll(): void { if (doc) for (let p = 0; p < doc.pdf.numPages; p++) if (textDivs(p).length) paint(p); }
+function paintAll(): void { if (doc) for (let p = 0; p < doc.pdf.numPages; p++) if (textDivs(p).length || pageView(p)?.div.querySelector('canvas, .memo-mark')) paint(p); }
 
 // ── Memos: cards ──────────────────────────────────────────────────────────────
 
@@ -461,8 +538,8 @@ function layout(): void {
   if (!doc) return;
   const cards = (Array.from(gutter.querySelectorAll('.gutter-card, .comment-form')) as HTMLElement[]).map((el) => {
     const f = el === form?.el ? form.at : found.get(el.dataset['commentId'] ?? '');
-    return { el, at: f ? f.from : Infinity, ...(f ? topOf(f.from) : { top: Infinity, left: 0 }) };
-  }).sort((a, b) => a.at - b.at || 0);
+    return { el, at: f ? f.from : Infinity, ...(f ? topOf(f) : { top: Infinity, left: 0 }) };
+  }).sort((a, b) => a.at - b.at || a.top - b.top || 0);
   let next = 8;
   for (const c of cards) {
     // Memos whose place is gone follow the last one.
@@ -487,12 +564,18 @@ function card(m: Comment): HTMLElement {
   el.style.position = 'absolute';
   el.dataset['commentId'] = m.id;
   const f = found.get(m.id);
-  if (doc?.ready && !f?.exact) {
+  if (doc?.ready && !(m.native && f) && !f?.exact) {
     const note = document.createElement('div');
     note.className = 'gutter-card-orphan-label';
     const was = m.anchor.text.slice(0, 60);
     note.textContent = f ? tr(`Text changed · was: ${was}`, `원문이 바뀜 · 원래 구절: ${was}`) : tr(`Place not found · ${was}`, `위치를 찾지 못함 · ${was}`);
     el.appendChild(note);
+  }
+  if (m.author && m.author !== me) {
+    const by = document.createElement('div');
+    by.className = 'gutter-card-author';
+    by.textContent = m.author;
+    el.appendChild(by);
   }
   const body = document.createElement('div');
   body.className = 'gutter-card-body';
@@ -524,7 +607,7 @@ function toggleList(): void {
   list.id = 'memo-list';
   list.style.top = `${$('memo-list-btn').getBoundingClientRect().bottom + 4}px`;
   if (memos.length === 0) list.innerHTML = `<div class="memo-list-empty">${tr('No memos yet.', '메모가 없습니다.')}</div>`;
-  else list.appendChild(memoListHead(memos.length, () => { list.remove(); vscode.postMessage({ type: 'copyMemos' }); }));
+  else list.appendChild(memoListHead(memos.length));
   const order = [...memos].sort((a, b) => (found.get(a.id)?.from ?? Infinity) - (found.get(b.id)?.from ?? Infinity) || 0);
   for (const m of order) {
     const f = found.get(m.id);
@@ -532,13 +615,13 @@ function toggleList(): void {
     item.className = 'memo-list-item';
     const where = document.createElement('div');
     where.className = 'memo-list-anchor';
-    const page = f && doc ? doc.text.spot(f.from).page + 1 : 0;
+    const page = f?.spot?.page ?? (f && doc ? doc.text.spot(f.from).page + 1 : 0);
     where.textContent = (page ? tr(`p. ${page} · `, `${page}쪽 · `) : tr('(place not found) ', '(위치를 찾지 못함) ')) + m.anchor.text;
     const body = document.createElement('div');
     body.className = 'memo-list-body';
     body.textContent = m.body;
     item.append(where, body);
-    item.addEventListener('click', () => { list.remove(); pane.open(); if (f) container.scrollTop = topOf(f.from).top - container.clientHeight / 3; select(m.id); });
+    item.addEventListener('click', () => { list.remove(); pane.open(); if (f) container.scrollTop = topOf(f).top - container.clientHeight / 3; select(m.id); });
     list.appendChild(item);
   }
   document.body.appendChild(list);
@@ -588,13 +671,13 @@ function offer(): void {
   const b = document.createElement('button');
   b.id = 'memo-offer';
   b.textContent = tr('Add memo (Tab)', '메모 달기 (Tab)');
-  b.style.top = `${topOf(s.from).top}px`;
+  b.style.top = `${topOf(s).top}px`;
   b.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); if (e.button === 0) startMemo(); });
   if (pane.isOpen()) gutter.appendChild(b);
   else {
     // No memo column to put it in: beside the selection.
-    b.style.left = `${Math.max(8, topOf(s.from).left)}px`;
-    b.style.top = `${Math.max(0, topOf(s.from).top - 28)}px`;
+    b.style.left = `${Math.max(8, topOf(s).left)}px`;
+    b.style.top = `${Math.max(0, topOf(s).top - 28)}px`;
     container.appendChild(b);
   }
   const c = document.createElement('button');
@@ -607,14 +690,21 @@ function offer(): void {
   c.style.left = pane.isOpen() ? '' : `${b.offsetLeft + b.offsetWidth + 4}px`;
 }
 
+/** The places of memos kept beside a PDF, for moving them into it. */
+function besides(): Record<string, Comment['spot']> {
+  const out: Record<string, Comment['spot']> = {};
+  for (const m of memos) { const f = found.get(m.id); if (!m.native && f?.exact && doc) out[m.id] = spotOf(doc, f); }
+  return out;
+}
+
 function startMemo(): void {
   const at = selection();
   if (!at || !doc || form) return;
   hideOffer();
   pane.open();
   const anchor = doc.text.anchor(at.from, at.to);
-  anchor.page = doc.text.spot(at.from).page + 1;
-  anchor.heading = headingAt(at.from);
+  const spot = isPdf ? spotOf(doc, at) : undefined;
+  if (spot) at.spot = spot;
   const el = document.createElement('div');
   el.className = 'comment-form';
   el.style.position = 'absolute';
@@ -634,7 +724,7 @@ function startMemo(): void {
     form = null;
     draft = null;
     el.remove();
-    if (body) vscode.postMessage({ type: 'addMemo', anchor, body });
+    if (body) vscode.postMessage({ type: 'addMemo', anchor, body, spot, spots: isPdf ? besides() : undefined });
     paintAll();
     layout();
     free();
@@ -819,7 +909,7 @@ window.addEventListener('message', ({ data: m }: MessageEvent) => {
   else if (m.type === 'idle') state('');
   else if (m.type === 'view') restoreView(m.view);
   else if (m.type === 'error') fail(String(m.text));
-  else if (m.type === 'memos') whenFree(() => { memos = m.comments as Comment[]; locate(); render(); });
+  else if (m.type === 'memos') whenFree(() => { memos = m.comments as Comment[]; me = String(m.me ?? ''); locate(); render(); });
   else if (m.type === 'pdf') whenFree(() => { loading = loading.then(() => load(new Uint8Array(m.data))).then(() => { state(m.last ? tr('Earlier version. Laying out the changed document…', '이전 내용입니다. 바뀐 문서를 조판하는 중…') : doc?.text.key ? '' : tr('No text in this PDF: memos need text to select.', '글자 정보가 없는 PDF라 메모를 달 수 없습니다.')); render(); }, (e: Error) => fail(e.message)); });
 });
 vscode.postMessage({ type: 'ready' });

@@ -1,6 +1,5 @@
 import * as assert from 'assert';
 import { WordText, type TextRun } from '../../src/core/wordText.js';
-import { describeLocation, assembleReviewPrompt } from '../../src/core/prompt.js';
 
 const run = (str: string, eol = false, artifact = false): TextRun => ({ str, eol, artifact });
 const A = new WordText([
@@ -32,14 +31,5 @@ describe('WordText', () => {
     const near = new WordText([[run('교육은 사회의 구조를 반영한다. 배움터가 고르는 기능을 맡는다.', true)]]).find(anchor);
     assert.ok(near && !near.exact);
     assert.strictEqual(new WordText([[run('전혀 다른 글이다.', true)]]).find(anchor), null);
-  });
-});
-
-describe('prompt for Word documents', () => {
-  const c = { id: '1', body: '고칠 것', createdAt: '2026-01-01T00:00:00Z', anchor: { text: 'x', sourceOffset: 0, contextBefore: '', contextAfter: '', page: 3, heading: '2. 평가' } };
-  it('gives page, heading and the Markdown origin', () => {
-    assert.strictEqual(describeLocation(undefined, c), 'page 3, under "2. 평가"');
-    const p = assembleReviewPrompt([{ filename: 'docs/배부본/a.docx', comments: [c], madeFrom: 'docs/a.md' }]);
-    assert.ok(p.includes('docs/a.md') && p.includes('page 3'));
   });
 });

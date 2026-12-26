@@ -18,5 +18,7 @@
   "cfg.autoSaveDelay": "How long to wait after the last keystroke before saving, in milliseconds.",
   "cfg.review": "When a file is changed outside the preview, for example by an AI agent, mark the changed words and let you accept or decline each change.",
   "cfg.hide": "Hide memo files (`.name.md.comments.json`) and the `CommentRevisions` folder in the Explorer. Applied to the workspace `files.exclude` setting when the first memo is saved.",
-  "cfg.gitignore": "In a git repository, add memo files and the `CommentRevisions` folder to `.gitignore` when the first memo is saved."
+  "cfg.gitignore": "In a git repository, add memo files and the `CommentRevisions` folder to `.gitignore` when the first memo is saved.",
+  "cfg.copyPrompt": "The request put before the memos of Markdown files when they are copied. Change it as you like; when it is empty, only the memos are copied.",
+  "cfg.author": "The name written on memos in PDF, Word and Hangul files. Whoever gets the file can see it. When empty, the user name of this computer is used."
 }

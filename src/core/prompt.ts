@@ -10,21 +10,19 @@ export interface FileInput {
   comments: Comment[];
   /** current markdown text, used to report where each anchor is. */
   source?: string;
-  /** Word or PDF file: a Markdown file of the same name it may be made from. */
-  madeFrom?: string;
 }
 
-const PREAMBLE =
+/** The request put before copied memos. The setting `marginMemo.copyPrompt` shows it and can change it. */
+export const PREAMBLE =
   'Please review all the comments below and make the ' +
   'necessary changes to the documents mentioned. Each comment is anchored to a specific text excerpt, ' +
-  'with its line number (page number for Word, Hangul and PDF files) and the nearest heading above it where they could be determined ' +
+  'with its line number and the nearest heading above it where they could be determined ' +
   '(line numbers refer to the file before any of these edits) — ' +
   'use the anchor to locate the passage in the documents and apply the suggested edits. ' +
   'If you identify any conflicts or contradictions in the direction of my comments, ' +
   'do not attempt to resolve them silently — instead, highlight the conflict and ask me ' +
   'open-ended questions so I can decide which direction to go. ' +
-  'Edit only the passages the comments point to, and leave the rest of each document unchanged.' +
-  '\n\n---\n\n';
+  'Edit only the passages the comments point to, and leave the rest of each document unchanged.';
 
 /**
  * Build a structured prompt from all files that have comments.
@@ -48,8 +46,6 @@ const PREAMBLE =
  * source is unknown or the anchor can no longer be found in it.
  */
 export function describeLocation(source: string | undefined, comment: Comment): string {
-  const { page, heading: under } = comment.anchor;
-  if (page !== undefined) return under ? `page ${page}, under "${under}"` : `page ${page}`;
   if (source === undefined) return '';
   let offset = relocateAnchor(source, comment.anchor);
   let note = '';
@@ -69,7 +65,7 @@ export function describeLocation(source: string | undefined, comment: Comment): 
   return (heading ? `line ${lines.length}, under "${heading}"` : `line ${lines.length}`) + note;
 }
 
-export function assembleReviewPrompt(files: FileInput[]): string {
+export function assembleReviewPrompt(files: FileInput[], preamble = PREAMBLE): string {
   const sections: string[] = [];
 
   for (const file of files) {
@@ -83,13 +79,10 @@ export function assembleReviewPrompt(files: FileInput[]): string {
       })
       .join('\n\n');
 
-    const origin = file.madeFrom
-      ? `**Note:** There is a Markdown file of the same name, ${file.madeFrom}. If this document is made from it, edit that file and build the document again.\n\n`
-      : '';
-    sections.push(`# File: ${file.filename}\n\n${origin}${commentLines}`);
+    sections.push(`# File: ${file.filename}\n\n${commentLines}`);
   }
 
   if (sections.length === 0) return '';
 
-  return PREAMBLE + sections.join('\n\n---\n\n');
+  return (preamble.trim() ? `${preamble.trim()}\n\n---\n\n` : '') + sections.join('\n\n---\n\n');
 }

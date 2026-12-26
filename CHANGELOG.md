@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0
+
+- Memos on PDF, Word (`.docx`, `.docm`) and Hangul (`.hwpx`) files are saved in the file as its ordinary comments. Other programs show them, and they go along with the file. Memos kept beside such a file by 1.1.0 move into it when you write the next memo.
+- Comments made in other programs are shown in the margin, with the name of their author.
+- A memo that cannot go into the file (`.doc`, `.rtf`, `.hwp`, encrypted, signed or locked files) is kept beside it as before, and you are told why.
+- The file as it was before the first change is kept in the extension's storage folder.
+- Copying memos as a request to an AI agent is for Markdown files only. The request is now a setting, `marginMemo.copyPrompt`; empty it to copy the memos alone.
+- New setting `marginMemo.author`: the name on memos in PDF, Word and Hangul files.
+- A Word or Hangul file is not laid out again when only its memos have changed.
+
 ## 1.1.0
 
 - PDF files open with memos in the margin.

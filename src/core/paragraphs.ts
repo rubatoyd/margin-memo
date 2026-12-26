@@ -5,7 +5,7 @@
 
 import type { TextRun } from './wordText.js';
 
-export interface PlacedRun extends TextRun { x: number; y: number; h: number; w: number }
+export interface PlacedRun extends TextRun { x: number; y: number; h: number; w: number; /** direction of the line, when it is not level */ dir?: [number, number]; font?: string }
 interface Line { text: string; left: number; right: number; y: number; h: number; page: number; picked: string; /** length of the run that gave `h` */ main: number; last: number }
 export type Gap = (page: number, run: number) => boolean | undefined;
 
